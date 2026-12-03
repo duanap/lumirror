@@ -129,22 +129,27 @@ async function reconcileSubmission(submittedTaskId:string) {
   return false
 }
 async function submit() {
-  if (!validate() || !task.value || total.value === null) return
+  if (submitting.value || !validate() || !task.value || total.value === null) return
   if (timedExpired.value) {
     await finishSession('评价不存在或已结束')
     return
   }
-  try {
-    await ElMessageBox.confirm(`本次综合评分为 ${total.value} 分，提交后不可修改。`,'确认提交',{confirmButtonText:'确认提交',cancelButtonText:'再检查一下',type:'warning'})
-  } catch { return }
-  const submittedTaskId = task.value.id
   submitting.value = true
   try {
-    const result = unwrap(await api.post<{remaining:number;completed:boolean}>('/public/submit-score',{taskId:submittedTaskId,scores}))
+    await ElMessageBox.confirm(`本次综合评分为 ${total.value} 分，提交后不可修改。`,'确认提交',{confirmButtonText:'确认提交',cancelButtonText:'再检查一下',type:'warning'})
+  } catch { submitting.value = false; return }
+  const submittedTaskId = task.value.id
+  try {
+    const result = unwrap(await api.post<{remaining:number;completed:boolean}>('/public/submit-score',{taskId:submittedTaskId,scores,ruleSignature:task.value.ruleSignature || task.value.rulesSignature}))
     ElMessage.success('提交成功')
     if (result.completed) await router.replace('/success')
     else await loadTask()
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'SCORE_RULES_CHANGED') {
+      await loadTask()
+      ElMessage.warning('评分规则已更新，请按最新规则重新填写')
+      return
+    }
     if (error instanceof ApiError && (error.code === 'TASK_ALREADY_SUBMITTED' || error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT' || error.status >= 500)) {
       if (await reconcileSubmission(submittedTaskId)) return
       ElMessage.warning('尚未能确认提交状态，已保留当前评分，请检查网络后再重试')

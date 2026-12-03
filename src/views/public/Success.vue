@@ -11,7 +11,7 @@ import PublicShell from '../../layouts/PublicShell.vue'
       <span class="eyebrow">提交成功</span>
       <h2>全部评价已完成</h2>
       <p>感谢您的认真参与。所有评分都会以匿名方式汇总统计，提交后不会展示个人评分结果。</p>
-      <div class="notice">您的邀请码已自动锁定，无需再次操作。</div>
+      <div class="notice">本次评价已全部提交，不能重复提交，无需再次操作。</div>
       <a href="/">返回首页</a>
     </section>
   </PublicShell>

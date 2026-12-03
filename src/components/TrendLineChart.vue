@@ -9,6 +9,7 @@ export interface TrendPoint {
   reviewCount: number
   total: number
   archived?: boolean
+  ruleSignature?: string
 }
 
 const props = defineProps<{ points: TrendPoint[] }>()
@@ -24,7 +25,7 @@ const bounds = computed(() => {
   const rawMin = Math.min(...values.value)
   const rawMax = Math.max(...values.value)
   const spread = Math.max(8,rawMax-rawMin)
-  return {min:Math.max(0,Math.floor((rawMin-spread*.18)*10)/10),max:Math.ceil((rawMax+spread*.18)*10)/10}
+  return {min:Math.floor((rawMin-spread*.18)*10)/10,max:Math.ceil((rawMax+spread*.18)*10)/10}
 })
 function x(index:number) {
   if (props.points.length <= 1) return padding.left + innerWidth / 2
@@ -33,7 +34,11 @@ function x(index:number) {
 function y(value:number) {
   return padding.top + (bounds.value.max-value) / (bounds.value.max-bounds.value.min || 1) * innerHeight
 }
-const linePath = computed(() => props.points.map((point,index) => `${index?'L':'M'} ${x(index)} ${y(point.total)}`).join(' '))
+const linePath = computed(() => props.points.map((point,index) => {
+  const previous = props.points[index-1]
+  const comparable = Boolean(previous && point.ruleSignature && previous.ruleSignature === point.ruleSignature)
+  return `${comparable?'L':'M'} ${x(index)} ${y(point.total)}`
+}).join(' '))
 const gridValues = computed(() => Array.from({length:4},(_,index) => bounds.value.min + (bounds.value.max-bounds.value.min) / 3 * index).reverse())
 const selectedPoint = computed(() => props.points[selectedIndex.value] || null)
 function label(value:string) {

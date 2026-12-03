@@ -6,3 +6,7 @@ docs-dist
 *.zip
 playwright-report
 test-results
+
+# Browser regression output
+playwright-report/
+test-results/

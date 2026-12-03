@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AdminPage from '../../components/AdminPage.vue'
+import SessionSettings from '../../components/SessionSettings.vue'
 import { api, unwrap } from '../../lib/api'
 import { storeUser } from '../../lib/auth'
 import type { BackendUser } from '../../types'
@@ -30,7 +31,7 @@ async function save() {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '保存失败') }
 }
 async function changePassword() {
-  if (password.newPassword.length < 8) return ElMessage.warning('新密码至少 8 位')
+  if (password.newPassword.length < 12) return ElMessage.warning('新密码至少 12 位')
   if (password.newPassword !== password.confirmPassword) return ElMessage.warning('两次输入的新密码不一致')
   try {
     await api.post('/admin/change-password',password)
@@ -59,7 +60,7 @@ onMounted(load)
       </section>
       <section class="panel settings">
         <h3>修改登录密码</h3>
-        <el-alert title="密码至少 8 位，不要与其他系统共用；首次使用默认账号后请立即修改。" type="warning" :closable="false" class="alert"/>
+        <el-alert title="密码至少 12 位，不要与其他系统共用；首次使用默认账号后请立即修改。" type="warning" :closable="false" class="alert"/>
         <el-form label-position="top">
           <el-form-item label="当前密码"><el-input v-model="password.currentPassword" type="password" show-password autocomplete="current-password"/></el-form-item>
           <el-form-item label="新密码"><el-input v-model="password.newPassword" type="password" show-password autocomplete="new-password"/></el-form-item>
@@ -67,6 +68,7 @@ onMounted(load)
           <el-button type="primary" @click="changePassword">修改密码</el-button>
         </el-form>
       </section>
+      <SessionSettings/>
       <section v-if="canEdit && deployment" class="panel settings full">
         <div class="section-head">
           <h3>部署检查</h3>

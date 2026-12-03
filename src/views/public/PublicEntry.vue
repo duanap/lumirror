@@ -5,25 +5,27 @@ import { ElMessage } from 'element-plus'
 import { Lock, ArrowRight, Link, Timer } from '../../components/icons'
 import PublicShell from '../../layouts/PublicShell.vue'
 import { api } from '../../lib/api'
+import { timedClaimSecret } from '../../lib/timed-claim'
+import type { ApiResult } from '../../types'
 
 const router = useRouter()
 const route = useRoute()
 const form = reactive({ evaluationCode: '', verifyCode: '' })
 const loading = ref(false)
-const openedTimedCode = ref('')
+const entryError = ref('')
 const evaluationName = ref('')
 const loadedEvaluationCode = ref('')
 const linkCode = computed(() => String(route.params.linkCode || '').trim())
 const timedLinkCode = computed(() => String(route.params.timedLinkCode || '').trim())
 const hasInviteLink = computed(() => /^\d{8}$/.test(linkCode.value))
-const hasTimedLink = computed(() => /^\d{8}$/.test(timedLinkCode.value))
+const hasTimedLink = computed(() => /^[A-Za-z0-9_-]{43}$/.test(timedLinkCode.value))
+const legacyTimedLink = computed(() => /^\d{8}$/.test(timedLinkCode.value))
 
 watchEffect(() => {
   if (hasInviteLink.value) {
     form.evaluationCode = linkCode.value
     void loadEvaluationTitle()
   }
-  if (hasTimedLink.value && openedTimedCode.value !== timedLinkCode.value) void enterTimed()
 })
 
 async function loadEvaluationTitle() {
@@ -39,7 +41,7 @@ async function loadEvaluationTitle() {
   }
 }
 
-function storeSession(result:any) {
+function storeSession(result: ApiResult) {
   if (result.token) sessionStorage.setItem('public_token', result.token)
   sessionStorage.setItem('evaluation_summary', JSON.stringify({ evaluation: result.evaluation, remaining: result.remaining, timed: result.timed, expiresAt: result.expiresAt }))
 }
@@ -51,22 +53,23 @@ async function enter() {
   try {
     const result = await api.post('/public/verify-entry', form)
     storeSession(result)
-    await router.push('/evaluate')
+    await router.replace('/evaluate')
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '校验失败')
   } finally { loading.value = false }
 }
 
 async function enterTimed() {
-  openedTimedCode.value = timedLinkCode.value
+  if (loading.value || !hasTimedLink.value) return
   loading.value = true
+  entryError.value = ''
   try {
-    const result = await api.post('/public/timed-entry',{ linkCode:timedLinkCode.value })
+    const claimSecret = await timedClaimSecret(timedLinkCode.value)
+    const result = await api.post('/public/timed-entry',{ linkCode:timedLinkCode.value, claimSecret })
     storeSession(result)
-    await router.push('/evaluate')
+    await router.replace('/evaluate')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '评价不存在或已结束')
-    setTimeout(() => router.replace('/'), 1200)
+    entryError.value = error instanceof Error ? error.message : '暂时无法打开评价，请重试'
   } finally { loading.value = false }
 }
 </script>
@@ -76,8 +79,9 @@ async function enterTimed() {
     <div class="entry-card">
       <div class="entry-icon"><el-icon :size="30"><Lock /></el-icon></div>
       <span class="eyebrow">匿名评价入口</span>
-      <h2>{{ hasTimedLink ? '正在打开时效评价' : (evaluationName || '进入团队评价') }}</h2>
-      <p v-if="hasTimedLink">链接打开后开始 5 分钟倒计时，请在倒计时内完成全部评价。</p>
+      <h2>{{ hasTimedLink ? '开始限时评价' : (evaluationName || '进入团队评价') }}</h2>
+      <p v-if="hasTimedLink">点击下方按钮领取评价资格后开始倒计时。请在当前标签页完成评价；刷新或重试不会延长有效期。</p>
+      <p v-else-if="legacyTimedLink">此旧版时效链接已失效，请联系管理员重新签发链接。</p>
       <p v-else-if="!hasInviteLink">评价活动只能通过邀请链接加邀请码，或一次性的时效链接打开。</p>
 
       <form v-if="hasInviteLink" @submit.prevent="enter">
@@ -93,13 +97,16 @@ async function enterTimed() {
         <ol class="entry-notes">
           <li><b>1.</b><span>请输入管理员分发的 6 位数字邀请码，校验通过后即可开始评价。</span></li>
           <li><b>2.</b><span>邀请码仅用于确认评价资格，提交后不可重复使用。</span></li>
-          <li><b>3.</b><span>全程匿名汇总，后台仅统计整体结果，不向被评价人展示单次评分。</span></li>
+          <li><b>3.</b><span>评分在活动结束并发布后按最小样本量汇总；不足样本量的结果不显示。</span></li>
         </ol>
       </form>
 
-      <div v-else-if="hasTimedLink" class="state-copy">
-        <el-icon :size="22"><Timer /></el-icon>
-        <span>正在校验时效链接...</span>
+      <div v-else-if="hasTimedLink">
+        <el-alert v-if="entryError" :title="entryError" type="error" :closable="false" show-icon role="alert"/>
+        <button class="enter-btn" :disabled="loading" @click="enterTimed">
+          <el-icon :size="22"><Timer /></el-icon>
+          <span>{{ loading ? '正在领取...' : '开始限时评价' }}</span>
+        </button>
       </div>
       <div v-else class="state-copy">
         <el-icon :size="22"><Link /></el-icon>

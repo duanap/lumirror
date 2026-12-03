@@ -25,7 +25,7 @@ const trustPoints = [
     icon: Key,
     number: '01',
     title: '独立凭证，先确认资格',
-    copy: '活动码与邀请码共同校验参与资格。凭证失效、重复使用或活动结束后，系统会拒绝进入。'
+    copy: '活动码与邀请码共同校验参与资格。活动开放且凭证有效时，可继续未完成任务；已完成任务不能重复提交。'
   },
   {
     icon: Lock,
@@ -53,7 +53,7 @@ const features = [
   { icon: Setting, title: '灵活评分规则', copy: '自定义评分维度、分值范围、增减计入、权重与取整方式。' },
   { icon: TrendCharts, title: '过程与结果洞察', copy: '跟踪参与人数、完成率、待办任务和团队综合表现。' },
   { icon: UserFilled, title: '组织与角色权限', copy: '按部门、团队和角色控制后台功能与可见数据范围。' },
-  { icon: Connection, title: '多种安全入口', copy: '支持邀请码入口与打开后仅 5 分钟有效的一次性时效链接。' },
+  { icon: Connection, title: '多种安全入口', copy: '支持邀请码入口与确认领取后限时有效的专属评价链接。' },
   { icon: DataAnalysis, title: '业务数据沉淀', copy: '成员、活动、任务、规则与评分统一存入 SQLite，便于备份管理。' }
 ]
 
@@ -198,7 +198,7 @@ async function enterEvaluation() {
         <div class="entry-copy">
           <span class="eyebrow">已有评价凭证？</span>
           <h2>现在开始你的匿名评价</h2>
-          <p>输入管理员分发的 8 位活动码和 6 位邀请码。邀请码仅用于确认参与资格，提交后不可重复使用。</p>
+          <p>输入管理员分发的 8 位活动码和 6 位邀请码。邀请码用于确认参与资格，可继续尚未完成的任务；已完成任务不能重复提交。</p>
           <div class="entry-promise"><el-icon><Lock /></el-icon><span><b>评价过程受保护</b><small>公开端不展示你的个人评分结果</small></span></div>
         </div>
         <form class="entry-form" @submit.prevent="enterEvaluation">

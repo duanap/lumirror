@@ -59,7 +59,7 @@ function edit(row:any) {
 }
 async function save() {
   if (!form.username.trim() || !form.displayName.trim()) return ElMessage.warning('请填写账号和显示名称')
-  if (!form.id && form.password.length < 8) return ElMessage.warning('初始密码至少 8 位')
+  if (!form.id && form.password.length < 12) return ElMessage.warning('初始密码至少 12 位')
   if (form.role === 'leader' && !form.departmentId) return ElMessage.warning('领导账号必须绑定部门')
   if (form.role === 'team_leader' && !form.teamId) return ElMessage.warning('团队长账号必须绑定团队')
   if (form.role === 'member' && !form.employeeId) return ElMessage.warning('成员账号必须绑定员工')
@@ -135,7 +135,7 @@ onMounted(load)
         <div class="form-grid">
           <el-form-item label="登录账号"><el-input v-model="form.username" maxlength="32" placeholder="3-32位字母或数字"/></el-form-item>
           <el-form-item label="显示名称"><el-input v-model="form.displayName" maxlength="30"/></el-form-item>
-          <el-form-item :label="form.id?'重置密码（留空不修改）':'初始密码'"><el-input v-model="form.password" type="password" show-password placeholder="至少8位"/></el-form-item>
+          <el-form-item :label="form.id?'重置密码（留空不修改）':'初始密码'"><el-input v-model="form.password" type="password" show-password placeholder="至少12位"/></el-form-item>
           <el-form-item v-if="!form.id" label="首次登录强制修改密码"><el-switch v-model="form.mustChangePassword"/><small>关闭后可直接使用初始密码进入后台</small></el-form-item>
           <el-form-item label="角色"><el-select v-model="form.role" style="width:100%" @change="resetScopeByRole"><el-option v-for="role in options.roles" :key="role.value" :label="role.label" :value="role.value"/></el-select></el-form-item>
           <el-form-item v-if="form.role==='leader'" label="绑定部门"><el-select v-model="form.departmentId" style="width:100%"><el-option v-for="x in options.departments" :key="x.id" :label="x.name" :value="x.id"/></el-select></el-form-item>

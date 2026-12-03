@@ -72,6 +72,8 @@ export interface EvaluationTask {
   remaining: number
   timed?: boolean
   expiresAt?: string | null
+  ruleSignature?: string
+  rulesSignature?: string
 }
 
 export interface ApiResult<T = unknown> {
@@ -84,4 +86,52 @@ export interface ApiResult<T = unknown> {
   remaining?: number
   timed?: boolean
   expiresAt?: string | null
+}
+
+export type PublicationStatus = 'unpublished' | 'published' | 'withdrawn'
+
+export interface ActivitySummary {
+  id: string
+  name: string
+  targetType: 'employee' | 'team'
+  status: string
+  lifecycleStatus?: string
+  publicationStatus?: PublicationStatus
+  publishedAt?: string
+  minSampleSize?: number
+  minimumSampleSize?: number
+  scoreCount?: number
+  canDelete?: boolean
+}
+
+export interface PublishedResultRow {
+  id: string
+  name: string
+  departmentName?: string
+  teamName?: string
+  position?: string
+  genderLabel?: string
+  memberCount?: number
+  rank: number | null
+  reviewCount: number | null
+  total: number | null
+  values: Record<string, number> | null
+  suppressed?: boolean
+  suppressionReason?: string
+}
+
+export interface ResultsResponse {
+  items: PublishedResultRow[]
+  activities: ActivitySummary[]
+  activity: ActivitySummary | null
+  rules: ScoreRule[]
+  targetType: 'employee' | 'team'
+  publicationStatus?: PublicationStatus
+  minimumSampleSize?: number
+  publicationId?: string
+  canPublish?: boolean
+  canWithdraw?: boolean
+  total: number
+  limit: number
+  offset: number
 }

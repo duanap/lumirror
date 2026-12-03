@@ -41,6 +41,9 @@ jobs:
       - name: Run optimization regression tests
         run: npm run test:optimization
 
+      - name: Run privacy, security, backup and migration regressions
+        run: npm run test:hardening
+
       - name: Run deployment configuration contract
         run: npm run test:deployment
 
@@ -70,3 +73,21 @@ jobs:
 
       - name: Build documentation center
         run: npm run docs:build
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run desktop and mobile browser regressions
+        run: npm run test:e2e

@@ -10,7 +10,7 @@ const selected = ref('')
 const teamGroups = computed(() => Array.isArray(data.value.teamGroups) ? data.value.teamGroups : [])
 
 function statusLabel(status:string) {
-  return status === 'active' ? '进行中' : status === 'archived' ? '已归档' : status === 'disabled' ? '已停用' : status || '--'
+  return status === 'active' ? '进行中' : status === 'archived' ? '已归档' : status === 'disabled' ? '已停用' : status === 'ended' ? '已结束' : status === 'terminated' ? '已终止' : status === 'upcoming' ? '未开始' : status || '--'
 }
 function statusType(status:string) {
   return status === 'active' ? 'success' : status === 'archived' ? 'info' : 'warning'
@@ -53,13 +53,13 @@ onMounted(load)
         <StatCard label="未完成人数" :value="data.pending??'--'" color="var(--warning)"/>
         <StatCard label="整体完成率" :value="`${data.completionRate??0}%`"/>
         <StatCard label="评价对象人数" :value="data.targetCount??'--'"/>
-        <StatCard label="平均综合分" :value="data.averageScore??'--'" color="var(--brand)"/>
+        <StatCard label="已发布平均分" :value="data.averageScore??'未发布'" color="var(--brand)"/>
       </div>
 
       <section class="panel progress-panel">
         <div>
           <h3>整体评分进度</h3>
-          <p>仅具备后台统计权限的角色可见；公开评价端不会展示个人评分结果。</p>
+          <p>活动进行中只显示参与进度。平均分来自已发布的固定结果；样本不足时不显示分数。</p>
         </div>
         <el-progress type="dashboard" :percentage="data.completionRate||0" color="#e95b2c"/>
       </section>
@@ -99,7 +99,7 @@ onMounted(load)
               <el-table-column label="对象 / 任务" min-width="120">
                 <template #default="{row}">{{ row.targetCount || 0 }} / {{ row.taskCount || 0 }}</template>
               </el-table-column>
-              <el-table-column prop="averageScore" label="平均分" width="95"/>
+              <el-table-column label="已发布平均分" width="120"><template #default="{row}">{{row.averageScore??'未发布'}}</template></el-table-column>
             </el-table>
           </article>
         </div>
