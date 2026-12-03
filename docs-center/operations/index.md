@@ -1,39 +1,16 @@
 ---
 title: "部署运维"
-description: "Lumirror 当前生产架构、运行约束和运维边界。"
+description: "Node v1.6 运行约束、Schema 5 维护与发布边界。"
 ---
 
 # 部署运维
 
-截至 2026-09-07，当前生产仍运行 **v1.5.0**。仓库 `main` 已包含 v1.5.1 和 Backend R2 评分链，但这些后续 Git 变更尚未部署到生产。
+本页描述仓库 v1.6.0 的目标运行方式，不确认生产已经更新。生产实际 SHA 和数据库版本须由运维核对健康接口及部署记录。
 
-当前正式生产架构为：
+Node 原生路由直接调用领域与 SQLite 仓库，采用 WAL、FULL 持久化和短同步事务。PM2 保持单实例 fork，Nginx 终止 TLS。常规请求不经过全局队列，整库替换仅允许显式恢复操作。旧 EdgeOne 文件作为兼容实现保留，不是 Node v1.6 的生产请求路径。
 
-```text
-Nginx
-  ↓
-Node production-server
-  ↓
-Global requestQueue
-  ↓
-Backend API Core
-  ↓
-SQLite
-```
+最低 Node 22.16；数据和备份使用发布目录外的不同绝对路径。Schema 4 升级到 5 需要显式停写、验证备份并运行迁移 CLI，不能靠重启生产进程自动升级。
 
-历史 EdgeOne 兼容结构仍保留，但当前正式生产不依赖 EdgeOne。
+维护调度按小时清理过期会话与日志、配置独立口令后每日加密备份、每周检查完整性。`/api/admin/maintenance/status` 返回最近执行记录。历史评分不自动删除；恢复前备份保留供人工核对。
 
-## 当前运行约束
-
-- Production Version：1.5.0
-- SQLite Schema Version：4
-- `requestQueue`：保留
-- PM2：单实例、fork 模式
-- EdgeOne 兼容：保留
-- Backend R2 未达到完整 Release Gate 前：不部署半完成迁移
-
-## 为什么 requestQueue 还不能删
-
-仍有正常业务 mutation 使用旧 Snapshot 写入时，Direct SQL 写和旧 Snapshot 可能发生覆盖冲突。只有正常 Snapshot Mutation 全部迁移后，才允许进入独立的 requestQueue Removal Gate。
-
-[查看生产部署 →](/operations/deployment/)
+[生产部署与恢复](/operations/deployment/) · [业务备份](/admin/import-export/)

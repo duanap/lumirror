@@ -1,73 +1,33 @@
 ---
 title: "生产部署"
-description: "Node + SQLite + PM2 + Nginx 的生产部署和发布检查。"
+description: "Schema 4 到 5 的显式迁移、验证与回退。"
 ---
 
 # 生产部署
 
-## 当前发布状态
+仓库根目录 `SERVER_DEPLOYMENT.md` 是完整操作清单。本页概括发布决策；代码合并不代表线上已经部署。
 
-截至 2026-09-07：
+## 环境
 
-- Production：**v1.5.0**
-- Repository baseline：**v1.5.1 + 已合并的 Backend R2 评分链**
-- Backend R2 production deploy：**NO**
-- SQLite Schema：**4**
+使用 Node 22.16 或更新的受支持版本、PM2 单 fork、Nginx HTTPS、SQLite WAL/FULL。环境文件至少包括三个互不相同的随机密钥、HTTPS Origin、绝对 `DATA_DIR`、独立 `BACKUP_DIR`、Secure Cookie 和备份口令。邀请码密钥与加密备份口令必须单独备份。
 
-不要因为 PR 已合并或 `main` 已前进，就把未完成的 R2 当作当前生产行为。
+生产默认没有演示数据；空库需要至少 12 字符的初始管理员密码，首次修改后移除配置。旧库不需要重新设置所有账号密码。
 
-## 生产组件
+## 升级顺序
 
-Lumirror 当前使用：
+1. 精确发布 SHA 的后端、浏览器、构建和文档检查全部通过。
+2. 在合成数据或隔离副本上验证迁移及恢复，记录旧 SHA、配置与实体数量。
+3. 进入维护窗口，停止发放邀请并等待正在进行的限时任务结束；停止生产写入。
+4. 用新代码的 `database-maintenance.mjs migrate` 显式生成并验证加密备份，再迁移 Schema 4 → 5。
+5. 核对评分数量、数据库完整性、组织历史基线和旧时效链接撤销状态；切换已验证代码、启动单 fork。
+6. 在真实服务器执行 `nginx -t` 后再 reload；验证 HTTPS 登录、退出、结果隐藏及入口日志脱敏。
 
-- Nginx
-- Node.js production server
-- SQLite
-- PM2
-- 单机持久化存储
+新的 `/api/admin/import/upload` 限制为 50 MiB，其余 API 维持 2 MiB。普通 6 位邀请码可随迁移继续使用；旧时效链接被撤销，所有用户需重新登录或领取新会话。
 
-PM2 当前保持：
+## 灾备与回退
 
-```text
-instances = 1
-exec_mode = fork
-```
+SQLite 备份通过官方一致性备份接口读取 WAL 中已提交内容，不直接复制运行中的单个主数据库文件。备份经过完整性与外键检查后加密；离线验证命令会实际解密并检查。
 
-不要为了“看起来并发”而主动切到 cluster。
+恢复会撤销管理员和评价会话，并撤销未完成时效链接。旧版不能打开 Schema 5。尚未有新写入时，可以停机恢复迁移前 Schema 4 备份和配套旧代码；有新写入后，应先备份当前数据并评估差异，优先向前修复，不能自动覆盖新评分。
 
-## SQLite PRAGMA
-
-运行时需要保持：
-
-```sql
-PRAGMA foreign_keys = ON;
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = FULL;
-PRAGMA busy_timeout = 5000;
-```
-
-## 发布 Gate
-
-至少执行：
-
-```bash
-npm ci
-npm audit
-npm run check:functions
-npm run test:api
-npm run test:server
-npm run test:golden
-npm run test:r2:concurrency
-npm run build
-```
-
-数据库检查：
-
-```sql
-PRAGMA quick_check;
-PRAGMA foreign_key_check;
-```
-
-## 发布原则
-
-Backend R2 的中间阶段即使合并到 `main`，也不代表可以自动部署生产。必须在明确 Release Gate 通过后单独决定生产发布。
+本次仓库修复不包含实际服务器登录、生产迁移、配置密钥替换或部署。

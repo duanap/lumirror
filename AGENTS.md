@@ -7,8 +7,8 @@ Lumirror is a Vue 3 + TypeScript + Vite application. Production uses Nginx, one 
 - `src/`: frontend views, components, layouts, API clients and styles.
 - `scripts/production-server.mjs`: production HTTP entrypoint and dependency assembly.
 - `server/`: Node routing, request context, security, business services and SQLite repositories.
-- `scripts/sqlite-storage.mjs`: relational schema, migrations and maintenance snapshot adapter.
-- `edge-functions/api/[[default]].js`: retained EdgeOne compatibility runtime. Production still delegates some routes here during migration; do not remove or silently change its behavior.
+- `server/storage/`: relational schema, explicit migrations, encrypted backup and maintenance snapshot adapter. `scripts/sqlite-storage.mjs` remains a compatibility re-export.
+- `edge-functions/api/[[default]].js`: retained EdgeOne compatibility runtime. Production does not delegate routes here; preserve this compatibility runtime and do not claim it implements the Node v1.6 privacy contracts.
 - `scripts/`: local tools and automated regression tests.
 - `deploy/`: example Nginx and PM2 configuration, not the live server configuration.
 - `docs-center/`: user-facing documentation; `docs/`: engineering records.
@@ -36,6 +36,7 @@ Run the applicable commands from the repository root:
 - `npm run test:r2:queue-removal`
 - `npm run test:r2:domain-closeout`
 - `npm run check:snapshot-usage -- --expect-clean`
+- `npm run test:hardening` and `npm run test:e2e`
 - `npm run build`
 - `npm run docs:validate` and `npm run docs:build`
 
@@ -45,6 +46,6 @@ Run new targeted regression tests as well. A successful syntax check is not a ru
 
 Work in a dedicated branch, use focused commits, and open a pull request against the current `main`. Include the source baseline, behavior changes, validation results and rollback implications. Do not rewrite other contributors' work or force-push shared branches.
 
-The project owner deploys production. Repository changes do not authorize server access, production data changes, secret rotation or deployment. Do not create automatic deployment workflows. Preserve Schema 4 unless a separate reviewed migration and restoration plan explicitly changes it. Never open a database created by a newer schema version with an older application.
+The project owner deploys production. Repository changes do not authorize server access, production data changes, secret rotation or deployment. Do not create automatic deployment workflows. Schema 5 uses the explicit migration and restoration plan in SERVER_DEPLOYMENT.md. Any further schema change requires its own reviewed migration and restoration plan. Never open a database created by a newer schema version with an older application.
 
 Before release, verify a backup and restore using synthetic data, retain the prior application release and provide a deployment checklist. Do not label a release deployment-ready while a required validation is failing or unverified.

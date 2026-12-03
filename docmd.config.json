@@ -58,9 +58,12 @@
       "icon": "settings",
       "children": [
         { "title": "管理员概览", "path": "/admin/" },
+        { "title": "评价周期", "path": "/admin/periods/" },
         { "title": "评价活动", "path": "/admin/evaluations/" },
         { "title": "组织与成员", "path": "/admin/organization/" },
-        { "title": "结果与趋势", "path": "/admin/results-trends/" }
+        { "title": "结果与趋势", "path": "/admin/results-trends/" },
+        { "title": "批量操作与中断处理", "path": "/admin/batch-operations/" },
+        { "title": "导入与导出", "path": "/admin/import-export/" }
       ]
     },
     {

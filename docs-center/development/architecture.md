@@ -1,46 +1,30 @@
 ---
 title: "系统架构"
-description: "Lumirror 当前生产请求链和 Backend R2 的目标结构。"
+description: "Node v1.6 的领域规则、关系存储和维护边界。"
 ---
 
 # 系统架构
 
-## 当前生产链路
+## 请求与存储
 
-```mermaid
-flowchart TD
-    N[Nginx] --> S[Node production-server]
-    S --> Q[Global requestQueue]
-    Q --> C[Backend API Core]
-    C --> D[(SQLite)]
-```
+Nginx 将 API 请求转发到一个 Node 进程。原生 HTTP 路由负责请求格式、鉴权、CSRF、限流和日志；领域模块集中生命周期、评分与隐私规则，SQLite 仓库执行 SQL。事务保持同步且短，不在写事务中等待密码计算、文件传输或网络。
 
-`requestQueue` 目前仍是数据安全边界的一部分，因为部分旧 Domain Mutation 仍走 Snapshot 写入。
+普通读写不加载或替换整个数据库，也没有全局 request queue。备份和业务恢复明确归属维护模块；恢复前创建一致性备份，确认修订号不变后原子替换。
 
-## Backend R2 目标
+| 模块 | 责任 |
+| --- | --- |
+| `server/http` | 原生路由、上传边界、错误响应和字段投影 |
+| `server/domain/evaluation` | 生命周期、日期包含关系、规则签名 |
+| `server/domain/privacy-policy.mjs` | 最小样本及结果白名单 |
+| `server/security` | PBKDF2、HMAC 凭证、会话与撤销 |
+| `server/repositories/sqlite` | 活动、任务、公开评分、发布、批量与权限 SQL |
+| `server/storage` | Schema 5、迁移、加密灾备 |
+| `server/maintenance` | 按期维护与执行记录 |
 
-```mermaid
-flowchart LR
-    N[Node Adapter] --> C[Core Application]
-    E[EdgeOne Legacy Adapter] --> C
-    C --> R[Domain Repositories]
-    R --> D[(SQLite)]
-```
+## 发布与授权
 
-目标变化包括：
+原始评分在事务中保存，用户界面读取的是手动发布时冻结的聚合快照。结果、趋势、仪表盘和统计导出共用该发布边界。组织调动不重写活动原归属，历史读取授权不转移写权限。
 
-```text
-Snapshot
-→ Direct SQLite Repository
+Schema 5 新增八张关系表：管理员会话、评价会话、发布记录、发布结果、历史授权、批量操作、批量明细和维护记录。策略、组织基线及规则版本保存在实体元数据中，避免为每个单字段再添加表。
 
-Global Serialization
-→ Normal Concurrency
-
-Edge Function-shaped Core
-→ Direct Server Core
-
-API Monolith
-→ Domain Modules
-```
-
-但迁移顺序受数据一致性约束：只要正常业务仍存在 Snapshot Mutation，就不能提前删除全局队列。
+旧 EdgeOne 运行时保留单独兼容测试，不参与当前 Node 路由；不能将 Node v1.6 的新行为套用到该兼容实现。Backend R2 页面保留为历史迁移说明。

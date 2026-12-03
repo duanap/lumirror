@@ -1,9 +1,11 @@
 ---
 title: "Backend R2"
-description: "Direct SQLite Repository 迁移的当前状态、约束和后续阶段。"
+description: "Direct SQLite Repository 迁移阶段的历史记录。"
 ---
 
 # Backend R2
+
+本页保留 R2 迁移阶段的历史计划，不表示当前实现仍处于这些阶段。v1.6 分支已使用原生 Node 路由、关系型仓库和 Schema 5；正常业务的全局请求队列已移除。当前实现与边界请参阅[架构说明](/development/architecture/)。
 
 Backend R2 的核心目标是逐步移除正常业务对 Snapshot 整库写入的依赖。
 
