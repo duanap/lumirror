@@ -1,3 +1,4 @@
+import { MAX_UPLOAD_BYTES } from './storage/backup.mjs'
 import { adminRoutes } from './http/admin-routes.mjs'
 import { publicRoutes } from './http/public-routes.mjs'
 import { AppError } from './http/errors.mjs'
@@ -32,7 +33,7 @@ export async function handleNodeDirectRoute(ctx) {
   if (ctx.path === '/health' && ctx.method === 'GET') {
     ctx.routeTemplate = '/api/health'
     const ready = env.EVALUATION_KV.readiness()
-    return jsonResponse({success:ready,data:{status:ready ? 'ok' : 'degraded',ready,version:env.APP_VERSION || '1.5.1',uptime:Math.floor(process.uptime()),storageReady:ready,storageType:'sqlite-relational',schemaVersion:env.EVALUATION_KV.getSchemaVersion(),kvBound:true,kvReadable:true,databasePresent:ready,bootstrapReady:ready,environment:{appEnv:env.APP_ENV,storageModel:'sqlite-relational',adminSecretConfigured:Boolean(env.ADMIN_TOKEN_SECRET),publicSecretConfigured:Boolean(env.PUBLIC_TOKEN_SECRET),initialAdminPasswordConfigured:Boolean(env.INITIAL_ADMIN_PASSWORD)}}},ready ? 200 : 503)
+    return jsonResponse({success:ready,data:{status:ready ? 'ok' : 'degraded',ready,version:env.APP_VERSION || '1.6.0',uptime:Math.floor(process.uptime()),storageReady:ready,storageType:'sqlite-relational',schemaVersion:env.EVALUATION_KV.getSchemaVersion(),kvBound:true,kvReadable:true,databasePresent:ready,bootstrapReady:ready,environment:{appEnv:env.APP_ENV,storageModel:'sqlite-relational',adminSecretConfigured:Boolean(env.ADMIN_TOKEN_SECRET),publicSecretConfigured:Boolean(env.PUBLIC_TOKEN_SECRET),initialAdminPasswordConfigured:Boolean(env.INITIAL_ADMIN_PASSWORD)}}},ready ? 200 : 503)
   }
   const candidates = NODE_ROUTES.filter((route) => route.pattern.test(ctx.path))
   const route = candidates.find((candidate) => candidate.method === ctx.method)
@@ -44,8 +45,9 @@ export async function handleNodeDirectRoute(ctx) {
   ctx.routeTemplate = `/api${route.path}`
   ctx.params = {id:ctx.path.match(route.pattern)?.[1]}
   if (route.permission && !['GET','HEAD'].includes(ctx.method) && !request.headers.has('authorization') && request.headers.get('x-lumirror-request') !== 'fetch') throw new AppError('缺少后台安全请求头',403,'CSRF_REQUIRED')
+  if (env.MAINTENANCE_REPOSITORY.restoring && !['GET','HEAD'].includes(ctx.method)) throw new AppError('数据恢复期间暂停写入，请稍后重试',503,'MAINTENANCE_ACTIVE')
   // Parse first; subsequent authorization observes current state after the asynchronous body read.
-  ctx.input = ['GET','HEAD'].includes(ctx.method) ? {} : await bodyJson(request)
+  ctx.input = ['GET','HEAD'].includes(ctx.method) ? {} : await bodyJson(request,route.largeUpload ? {maxBytes:MAX_UPLOAD_BYTES,maxObjects:2000000} : {})
   authorize(ctx,route)
   return runWithAuditActor(ctx.actor,() => route.handler(ctx))
 }

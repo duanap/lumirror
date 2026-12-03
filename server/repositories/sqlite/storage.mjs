@@ -1,8 +1,9 @@
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
-import { RelationalSqliteStorage as BaseStorage } from '../../../scripts/sqlite-storage.mjs'
+import { RelationalSqliteStorage as BaseStorage } from '../../storage/sqlite.mjs'
 
-export const SCHEMA_VERSION = 4
+export { SCHEMA_VERSION } from '../../storage/migrations/005-privacy.mjs'
+import { SCHEMA_VERSION } from '../../storage/migrations/005-privacy.mjs'
 
 // Inspect an existing file read-only before WAL setup, migrations, chmod or other writes.
 export function assertSupportedSchema(databaseFile) {

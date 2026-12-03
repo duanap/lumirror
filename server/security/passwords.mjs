@@ -60,8 +60,8 @@ export async function verifyPassword(password, user) {
   return false
 }
 
-export async function passwordFields(password, forceChange = false) {
-  validatePassword(password,8)
+export async function passwordFields(password, forceChange = false, minimum = 12) {
+  validatePassword(password,minimum)
   const salt = randomBytes(16).toString('hex')
   return {
     salt, passwordHash:await hashPassword(password,salt), passwordAlgorithm:PASSWORD_ALGORITHM,

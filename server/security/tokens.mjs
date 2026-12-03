@@ -41,6 +41,7 @@ export function adminCookie(token, seconds, secure = true) {
 export function resolveAdminActor(request, env) {
   const payload = verifyToken(adminToken(request),env.ADMIN_TOKEN_SECRET)
   if (payload?.kind !== 'backend' || typeof payload.userId !== 'string') return null
+  if (!env.SESSION_REPOSITORY?.validAdmin(payload)) return null
   const user = env.USER_REPOSITORY.findUser(payload.userId)
   if (!user || user.status !== 'active' || Number(payload.authVersion || 0) !== Number(user.authVersion || 0)) return null
   return {...payload,userId:user.id,username:user.username,role:user.role,teamId:user.teamId || '',departmentId:user.departmentId || '',employeeId:user.employeeId || '',mustChangePassword:Boolean(user.mustChangePassword),authVersion:Number(user.authVersion || 0)}
@@ -51,5 +52,5 @@ export function publicAuthVersion(env) {
 }
 export function publicSession(request, env) {
   const payload = verifyToken(bearerToken(request),env.PUBLIC_TOKEN_SECRET)
-  return payload?.role === 'evaluator' && typeof payload.evaluationCodeId === 'string' && typeof payload.verifyCodeId === 'string' && Number(payload.publicVersion || 0) === publicAuthVersion(env) ? payload : null
+  return payload?.role === 'evaluator' && typeof payload.evaluationCodeId === 'string' && typeof payload.verifyCodeId === 'string' && Number(payload.publicVersion || 0) === publicAuthVersion(env) && env.SESSION_REPOSITORY?.validPublic(payload) ? payload : null
 }

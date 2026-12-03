@@ -74,7 +74,7 @@ export class SqliteUserRepository {
     const original = rowView(this.rowByUsername(normalize(username)))
     const valid = await verifyPassword(password,original?.status === 'active' ? original : null)
     if (!valid || !original) return null
-    const upgraded = original.passwordAlgorithm !== PASSWORD_ALGORITHM ? await passwordFields(password,original.mustChangePassword) : null
+    const upgraded = original.passwordAlgorithm !== PASSWORD_ALGORITHM ? await passwordFields(password,original.mustChangePassword,0) : null
     // Re-read AFTER all expensive asynchronous work, then verify credentials under the write lock.
     return transaction(this.database,() => {
       const current = this.findUser(original.id)
@@ -131,7 +131,7 @@ export class SqliteUserRepository {
   async changePassword(userId, currentPassword, newPassword) {
     const original = this.findUser(userId)
     if (!original || original.status !== 'active') throw new AppError('后台登录已失效',401,'SESSION_EXPIRED')
-    validatePassword(newPassword,8)
+    validatePassword(newPassword,12)
     if (newPassword === currentPassword) throw new AppError('新密码不能与当前密码相同')
     if (!await verifyPassword(currentPassword,original)) throw new AppError('当前密码错误',403,'CURRENT_PASSWORD_INVALID')
     const fields = await passwordFields(newPassword,false)

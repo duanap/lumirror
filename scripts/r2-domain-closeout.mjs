@@ -15,6 +15,7 @@ import { SqliteSettingsRepository } from '../server/repositories/sqlite/settings
 import { SqliteTaskRepository } from '../server/repositories/sqlite/task-repository.mjs'
 import { SqliteUserRepository } from '../server/repositories/sqlite/user-repository.mjs'
 import { runWithAuditActor } from '../server/request-context.mjs'
+import { createApplication } from '../server/app/create-application.mjs'
 
 const dataDir = await mkdtemp(path.join(tmpdir(),'lumirror-r2-closeout-'))
 const databaseFile = path.join(dataDir,'closeout.sqlite')
@@ -82,18 +83,8 @@ const initial = {
 
 await storage.put('employee_review_db_v1',initial)
 
-const auditRepository = new SqliteAuditRepository(storage)
-const employeeRepository = new SqliteEmployeeRepository(storage)
-const evaluationRepository = new SqliteEvaluationRepository(storage)
-const organizationRepository = new SqliteOrganizationRepository(storage)
-const periodRepository = new SqlitePeriodRepository(storage)
-const settingsRepository = new SqliteSettingsRepository(storage)
-const taskRepository = new SqliteTaskRepository(storage)
-const userRepository = new SqliteUserRepository(storage)
-const batchRepository = new SqliteBatchRepository({
-  storage,employeeRepository,userRepository,organizationRepository,periodRepository,evaluationRepository,taskRepository
-})
-const maintenanceRepository = new SqliteMaintenanceRepository(storage)
+const env = createApplication(storage,{APP_ENV:'test',ADMIN_TOKEN_SECRET:'domain-closeout-admin-secret-32bytes',PUBLIC_TOKEN_SECRET:'domain-closeout-public-secret-32bytes',INVITATION_HASH_SECRET:'domain-closeout-invitation-secret-32bytes',BACKUP_DIR:path.join(dataDir,'recovery'),BACKUP_PASSPHRASE:'domain-closeout-backup-passphrase',SESSION_COOKIE_SECURE:'false'})
+const {AUDIT_REPOSITORY:auditRepository,EMPLOYEE_REPOSITORY:employeeRepository,EVALUATION_REPOSITORY:evaluationRepository,ORGANIZATION_REPOSITORY:organizationRepository,PERIOD_REPOSITORY:periodRepository,SETTINGS_REPOSITORY:settingsRepository,TASK_REPOSITORY:taskRepository,USER_REPOSITORY:userRepository,BATCH_REPOSITORY:batchRepository,MAINTENANCE_REPOSITORY:maintenanceRepository} = env
 
 const expectedActions = new Set([
   'user.create','user.update','password.change','user.delete',
@@ -119,6 +110,7 @@ function assertSafeDetail(value, action, pathParts = []) {
   }
   if (!value || typeof value !== 'object') return
   for (const [key,item] of Object.entries(value)) {
+    if (key === 'removedSessions') { assert.ok(Number.isInteger(item) && item >= 0); continue }
     assert.ok(!isForbiddenAuditDetailKey(key),`${action} audit detail contains forbidden key: ${[...pathParts,key].join('.')}`)
     assertSafeDetail(item,action,[...pathParts,key])
   }
@@ -129,7 +121,7 @@ function assertForbidden(operation, label) {
 }
 
 try {
-  const historicalLogin = userRepository.login('historical_pbkdf2',historicalPassword)
+  const historicalLogin = await userRepository.login('historical_pbkdf2',historicalPassword)
   assert.equal(historicalLogin?.id,'user_historical_pbkdf2','historical PBKDF2 iterations must remain login-compatible')
   assert.equal(historicalLogin?.passwordIterations,historicalIterations,'historical PBKDF2 iterations must not be rewritten on login')
 
@@ -140,20 +132,20 @@ try {
   assertForbidden(() => employeeRepository.delete('emp_002',leaderActor),'leader must not delete employees')
 
   await runWithAuditActor(actor,async () => {
-    const user = userRepository.create({
+    const user = await userRepository.create({
       username:'closeout_user',displayName:'Closeout User',password:'closeout-user-password',
       role:'team_leader',teamId:'team_001',departmentId:'dep_001',status:'active',mustChangePassword:false
     })
-    userRepository.update(user.id,{displayName:'Closeout User Updated',role:'team_leader',teamId:'team_001',departmentId:'dep_001',status:'active'})
-    userRepository.changePassword(user.id,'closeout-user-password','closeout-user-password-2')
+    await userRepository.update(user.id,{displayName:'Closeout User Updated',role:'team_leader',teamId:'team_001',departmentId:'dep_001',status:'active'})
+    await userRepository.changePassword(user.id,'closeout-user-password','closeout-user-password-2')
     userRepository.delete(user.id,actor.userId)
 
-    const inactiveUser = userRepository.create({
+    const inactiveUser = await userRepository.create({
       username:'inactive_user',displayName:'Inactive User',password:'inactive-user-password',
       role:'team_leader',teamId:'team_001',departmentId:'dep_001',status:'inactive',mustChangePassword:false
     })
-    assert.throws(
-      () => userRepository.changePassword(inactiveUser.id,'inactive-user-password','inactive-user-password-2'),
+    await assert.rejects(
+      userRepository.changePassword(inactiveUser.id,'inactive-user-password','inactive-user-password-2'),
       (error) => error?.status === 401,
       'inactive account must not change password with a stale session'
     )
@@ -193,8 +185,9 @@ try {
       targetType:'team',targetMode:'selected',targetTeamIds:[otherTeam.id],
       startTime:new Date(now - 120_000).toISOString(),endTime:new Date(now + 3_600_000).toISOString()
     },actor)
-    const scopedRules = settingsRepository.scoreRules(otherCreated.activity.id,teamLeaderActor)
-    assert.equal(scopedRules.evaluation.id,evaluationId,'team leader score-rule GET must not expose another team evaluation')
+    assert.throws(() => settingsRepository.scoreRules(otherCreated.activity.id,teamLeaderActor),(error) => error.status === 404,'explicit out-of-scope activity must fail rather than fall back')
+    const scopedRules = settingsRepository.scoreRules(evaluationId,teamLeaderActor)
+    assert.equal(scopedRules.evaluation.id,evaluationId)
     assert.ok(scopedRules.activities.every((item) => item.id !== otherCreated.activity.id),'team leader activities must remain team scoped')
     assert.ok(Array.isArray(scopedRules.periods),'score-rule GET must preserve period options')
     assert.throws(
@@ -217,9 +210,12 @@ try {
     const cleanup = maintenanceRepository.cleanup(actor)
     assert.ok(Number.isInteger(cleanup.expiredTimedInvites))
     const full = await maintenanceRepository.exportFull(actor)
-    assert.equal(full.version,4)
-    const imported = await maintenanceRepository.importData(full,actor)
-    assert.deepEqual(imported,{imported:true})
+    assert.equal(full.version,5)
+    const preview = maintenanceRepository.preflight(full)
+    const imported = await maintenanceRepository.importData(full,actor,preview)
+    assert.equal(imported.imported,true)
+    assert.equal(imported.reauthenticationRequired,true)
+    assert.ok(imported.recoveryBackup)
   })
 
   const rows = storage.database.prepare('SELECT action,actor_id,role,detail_json,payload_json FROM audit_logs ORDER BY list_order').all()
@@ -236,13 +232,13 @@ try {
     assert.ok(!Object.hasOwn(payload,'token'),`${row.action} payload must not contain token`)
   }
 
-  assert.equal(storage.database.prepare('SELECT schema_version FROM app_state WHERE singleton=1').get().schema_version,4)
+  assert.equal(storage.database.prepare('SELECT schema_version FROM app_state WHERE singleton=1').get().schema_version,5)
   assert.equal(storage.database.prepare('PRAGMA foreign_key_check').all().length,0)
   assert.equal(storage.database.prepare('PRAGMA quick_check').get().quick_check,'ok')
 
   const auditList = auditRepository.list(actor,{limit:200})
   assert.ok(auditList.items.length >= expectedActions.size)
-  console.log('R2 domain closeout gate passed: audit coverage, RBAC, score-rule scope, historical password compatibility, archived read-only contract, maintenance boundary, schema 4 and integrity checks')
+  console.log('R2 domain closeout gate passed: audit coverage, RBAC, score-rule scope, historical password compatibility, archived read-only contract, maintenance boundary, schema 5 and integrity checks')
 } finally {
   storage.close()
   await rm(dataDir,{recursive:true,force:true})

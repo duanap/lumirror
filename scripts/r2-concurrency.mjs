@@ -4,9 +4,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import net from 'node:net'
+import { randomBytes } from 'node:crypto'
+import { RelationalSqliteStorage } from '../server/repositories/sqlite/storage.mjs'
+import { bootstrapDatabase } from '../server/app/bootstrap.mjs'
 
 const projectRoot = path.resolve(import.meta.dirname, '..')
 const dataDir = await mkdtemp(path.join(tmpdir(), 'lumirror-r2-concurrency-'))
+const backupDir = await mkdtemp(path.join(tmpdir(),'lumirror-r2-concurrency-backups-'))
 const initialPassword = 'r2-concurrency-initial'
 const changedPassword = 'r2-concurrency-changed'
 
@@ -22,9 +26,12 @@ async function availablePort() {
 }
 
 const port = await availablePort()
+const fixtureStorage = new RelationalSqliteStorage(path.join(dataDir,'lumirror.sqlite'))
+await bootstrapDatabase(fixtureStorage,{INITIAL_ADMIN_PASSWORD:initialPassword,BOOTSTRAP_DEMO_DATA:'true'})
+fixtureStorage.close()
 const child = spawn(process.execPath, ['scripts/production-server.mjs'], {
   cwd:projectRoot,
-  env:{...process.env,LUMIRROR_REQUEST_QUEUE:'off',APP_ENV:'production',HOST:'127.0.0.1',PORT:String(port),DATA_DIR:dataDir,ADMIN_TOKEN_SECRET:'r2-admin-secret',PUBLIC_TOKEN_SECRET:'r2-public-secret',INITIAL_ADMIN_PASSWORD:initialPassword},
+  env:{...process.env,LUMIRROR_REQUEST_QUEUE:'off',APP_ENV:'production',HOST:'127.0.0.1',PORT:String(port),DATA_DIR:dataDir,BACKUP_DIR:backupDir,ADMIN_TOKEN_SECRET:randomBytes(32).toString('hex'),PUBLIC_TOKEN_SECRET:randomBytes(32).toString('hex'),INVITATION_HASH_SECRET:randomBytes(32).toString('hex'),ALLOWED_ORIGINS:'https://lumirror.test',BOOTSTRAP_DEMO_DATA:'false',SESSION_COOKIE_SECURE:'true',MAINTENANCE_ENABLED:'false',INITIAL_ADMIN_PASSWORD:initialPassword},
   stdio:['ignore','ignore','pipe']
 })
 let stderr = ''
@@ -84,8 +91,10 @@ try {
   await waitReady()
   const login = await call('/admin/login',{method:'POST',body:{username:'admin',password:initialPassword}})
   assert.equal(login.status,200)
-  const adminCookie = login.cookie
-  assert.equal((await call('/admin/change-password',{method:'POST',cookie:adminCookie,body:{currentPassword:initialPassword,newPassword:changedPassword,confirmPassword:changedPassword}})).status,200)
+  let adminCookie = login.cookie
+  const changed = await call('/admin/change-password',{method:'POST',cookie:adminCookie,body:{currentPassword:initialPassword,newPassword:changedPassword,confirmPassword:changedPassword}})
+  assert.equal(changed.status,200)
+  adminCookie = changed.cookie
 
   const mixedWrites = await Promise.all([
     ...Array.from({length:5},(_,index) => call('/admin/periods',{method:'POST',cookie:adminCookie,body:{name:`R2并发周期${index}`,startTime:new Date(Date.now()-60_000).toISOString(),endTime:new Date(Date.now()+86_400_000).toISOString(),status:'active'}})),
@@ -113,15 +122,15 @@ try {
   assert.equal(taskA.status,200)
   assert.equal(taskB.status,200)
   const differentResults = await Promise.all([
-    call('/public/submit-score',{method:'POST',token:tokenA,body:{taskId:taskA.payload.data.id,scores:{ability:90,attitude:90,collaboration:90}}}),
-    call('/public/submit-score',{method:'POST',token:tokenB,body:{taskId:taskB.payload.data.id,scores:{ability:91,attitude:91,collaboration:91}}})
+    call('/public/submit-score',{method:'POST',token:tokenA,body:{taskId:taskA.payload.data.id,ruleSignature:taskA.payload.data.ruleSignature,scores:{ability:90,attitude:90,collaboration:90}}}),
+    call('/public/submit-score',{method:'POST',token:tokenB,body:{taskId:taskB.payload.data.id,ruleSignature:taskB.payload.data.ruleSignature,scores:{ability:91,attitude:91,collaboration:91}}})
   ])
   assert.deepEqual(differentResults.map((item) => item.status).sort(),[200,200])
 
   const sameTask = await createActivity(adminCookie,'R2并发同一任务',['emp_001'],['emp_003'])
   const sameToken = await entry(sameTask.activity,sameTask.verifyCodes[0])
   const sameCurrent = await current(sameToken)
-  const sameResults = await Promise.all([1,2].map(() => call('/public/submit-score',{method:'POST',token:sameToken,body:{taskId:sameCurrent.payload.data.id,scores:{ability:90,attitude:90,collaboration:90}}})))
+  const sameResults = await Promise.all([1,2].map(() => call('/public/submit-score',{method:'POST',token:sameToken,body:{taskId:sameCurrent.payload.data.id,ruleSignature:sameCurrent.payload.data.ruleSignature,scores:{ability:90,attitude:90,collaboration:90}}})))
   assert.deepEqual(sameResults.map((item) => item.status).sort(),[200,409])
   assert.equal(sameResults.find((item) => item.status === 409).payload.code,'TASK_ALREADY_SUBMITTED')
 
@@ -129,13 +138,14 @@ try {
   const readToken = await entry(readRace.activity,readRace.verifyCodes[0])
   const readCurrent = await current(readToken)
   const [submitResult, resultsResult, trendsResult] = await Promise.all([
-    call('/public/submit-score',{method:'POST',token:readToken,body:{taskId:readCurrent.payload.data.id,scores:{ability:92,attitude:92,collaboration:92}}}),
+    call('/public/submit-score',{method:'POST',token:readToken,body:{taskId:readCurrent.payload.data.id,ruleSignature:readCurrent.payload.data.ruleSignature,scores:{ability:92,attitude:92,collaboration:92}}}),
     call(`/admin/results?evaluationCodeId=${readRace.activity.id}`,{cookie:adminCookie}),
     call('/admin/trends?targetType=employee&targetId=emp_004',{cookie:adminCookie})
   ])
   assert.equal(submitResult.status,200)
   assert.equal(resultsResult.status,200)
-  assert.equal(trendsResult.status,200)
+  assert.equal(trendsResult.status,404,'a target without published results is not exposed by trends')
+  assert.ok(resultsResult.payload.data.items.every((item) => item.total === null && item.values === null),'concurrent result reads must not expose live small samples')
   assert.ok(![submitResult,resultsResult,trendsResult].some((item) => item.status === 500))
 
   const afterSubmit = await Promise.all([1,2,3].map(() => current(sameToken)))
@@ -152,4 +162,5 @@ try {
 } finally {
   await stop()
   await rm(dataDir,{recursive:true,force:true})
+  await rm(backupDir,{recursive:true,force:true})
 }

@@ -1,3 +1,8 @@
+import { existsSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { productionConfiguration } from '../server/config/production.mjs'
+import { SCHEMA_VERSION } from '../server/storage/migrations/005-privacy.mjs'
+import { startMaintenanceScheduler } from '../server/maintenance/scheduler.mjs'
 import http from 'node:http'
 import { chmod, mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -6,34 +11,17 @@ import { bootstrapDatabase } from '../server/app/bootstrap.mjs'
 import { createApplication } from '../server/app/create-application.mjs'
 import { createRequestHandler } from '../server/http/node-adapter.mjs'
 
-function required(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) throw new Error(`${name} is required`)
-  return value
+const configuration=productionConfiguration(process.env)
+const host=configuration.HOST,port=configuration.PORT
+const dataDir=configuration.DATA_DIR
+const databaseFile=path.join(dataDir,'lumirror.sqlite')
+if (existsSync(databaseFile)) {
+  const probe=new DatabaseSync(databaseFile,{readOnly:true})
+  try {
+    const version=Number(probe.prepare('PRAGMA user_version').get().user_version || 0)
+    if (version<SCHEMA_VERSION) throw new Error('Run npm run db:migrate with a verified encrypted backup before starting Schema 5; the production process does not migrate an existing database automatically')
+  } finally { probe.close() }
 }
-function seconds(name,fallback,min,max) {
-  const value = Number(process.env[name] || fallback)
-  if (!Number.isInteger(value) || value < min || value > max) throw new Error(`${name} must be an integer between ${min} and ${max}`)
-  return value
-}
-const configuration = {
-  APP_ENV:process.env.APP_ENV || 'production',
-  APP_VERSION:process.env.APP_VERSION || '1.5.1',
-  ADMIN_TOKEN_SECRET:required('ADMIN_TOKEN_SECRET'),PUBLIC_TOKEN_SECRET:required('PUBLIC_TOKEN_SECRET'),
-  INITIAL_ADMIN_PASSWORD:process.env.INITIAL_ADMIN_PASSWORD || '',
-  ALLOWED_ORIGINS:process.env.ALLOWED_ORIGINS || '',SESSION_COOKIE_SECURE:process.env.SESSION_COOKIE_SECURE || 'true',
-  ADMIN_SESSION_SECONDS:seconds('ADMIN_SESSION_SECONDS',28800,60,604800),
-  PUBLIC_SESSION_SECONDS:seconds('PUBLIC_SESSION_SECONDS',7200,60,14400),
-  TIMED_INVITE_SECONDS:seconds('TIMED_INVITE_SECONDS',300,1,3600),
-  BOOTSTRAP_DEMO_DATA:process.env.BOOTSTRAP_DEMO_DATA || 'true',TRUST_PROXY:process.env.TRUST_PROXY || 'loopback'
-}
-if (configuration.APP_ENV !== 'production') throw new Error('APP_ENV must be production')
-if (configuration.ADMIN_TOKEN_SECRET === configuration.PUBLIC_TOKEN_SECRET) throw new Error('Admin and public token secrets must be different')
-const host = process.env.HOST || '127.0.0.1'
-const port = Number(process.env.PORT || 3020)
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port')
-const dataDir = path.resolve(process.env.DATA_DIR || path.join(process.cwd(),'data'))
-const databaseFile = path.join(dataDir,'lumirror.sqlite')
 process.umask(0o077)
 await mkdir(dataDir,{recursive:true,mode:0o700})
 const storage = new RelationalSqliteStorage(databaseFile)
@@ -44,20 +32,22 @@ try {
   await chmod(databaseFile,0o600)
 } catch (error) { storage.close(); throw error }
 const env = createApplication(storage,configuration)
+const stopMaintenance = startMaintenanceScheduler(env)
 const handleRequest = createRequestHandler(env)
 const server = http.createServer((req, res) => { void handleRequest(req, res) })
-server.requestTimeout = 15000
+server.requestTimeout = 65000
 server.headersTimeout = 10000
 server.keepAliveTimeout = 5000
-server.listen(port,host,() => console.log(JSON.stringify({event:'server.ready',host,port,storage:'sqlite-relational',schemaVersion:4})))
+server.listen(port,host,() => console.log(JSON.stringify({event:'server.ready',host,port,storage:'sqlite-relational',schemaVersion:SCHEMA_VERSION})))
 
 let closing = false
 function shutdown(signal) {
   if (closing) return
   closing = true
+  const maintenanceStopped=stopMaintenance()
   console.log(JSON.stringify({event:'server.stopping',signal}))
-  server.close(() => {
-    try { storage.close(); process.exitCode = 0 }
+  server.close(async () => {
+    try { await maintenanceStopped;storage.close(); process.exitCode = 0 }
     catch { process.exitCode = 1 }
   })
   server.closeIdleConnections()

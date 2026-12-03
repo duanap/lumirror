@@ -8,6 +8,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { RelationalSqliteStorage } from '../../server/repositories/sqlite/storage.mjs'
 import { bootstrapDatabase } from '../../server/app/bootstrap.mjs'
+import { createApplication } from '../../server/app/create-application.mjs'
 import { SqliteUserRepository } from '../../server/repositories/sqlite/user-repository.mjs'
 import { SqliteEmployeeRepository } from '../../server/repositories/sqlite/employee-repository.mjs'
 import { SqliteScoreRepository } from '../../server/repositories/sqlite/score-repository.mjs'
@@ -19,6 +20,8 @@ import { RateLimiter } from '../../server/security/rate-limit.mjs'
 import { signToken, resolveAdminActor, publicSession } from '../../server/security/tokens.mjs'
 import { createRequestHandler, trustedClientAddress } from '../../server/http/node-adapter.mjs'
 import { calculateScore } from '../../shared/scoring.mjs'
+import { rulesSignature } from '../../server/domain/evaluation/rules-signature.mjs'
+import { verificationCredentials } from '../../server/security/credentials.mjs'
 
 const initialPassword = 'Synthetic-initial-password'
 const changedPassword = 'Synthetic-changed-password'
@@ -28,22 +31,20 @@ const values = {ability:90,attitude:91,collaboration:92}
 async function fixture(databaseFile = ':memory:') {
   const storage = new RelationalSqliteStorage(databaseFile)
   await bootstrapDatabase(storage,{INITIAL_ADMIN_PASSWORD:initialPassword,BOOTSTRAP_DEMO_DATA:'true'})
-  const users = new SqliteUserRepository(storage)
-  const scores = new SqliteScoreRepository(storage)
-  const env = {
-    APP_ENV:'production',APP_VERSION:'1.5.1',ADMIN_TOKEN_SECRET:'synthetic-admin-token-secret',PUBLIC_TOKEN_SECRET:'synthetic-public-token-secret',SESSION_COOKIE_SECURE:'false',
-    EVALUATION_KV:storage,USER_REPOSITORY:users,EMPLOYEE_REPOSITORY:new SqliteEmployeeRepository(storage),SCORE_REPOSITORY:scores,
-    PUBLIC_SCORE_REPOSITORY:new SqlitePublicScoreRepository(storage,scores),SETTINGS_REPOSITORY:new SqliteSettingsRepository(storage),
-    MAINTENANCE_REPOSITORY:new SqliteMaintenanceRepository(storage),RATE_LIMITER:new RateLimiter()
-  }
-  return {storage,users,env}
+  const env = createApplication(storage,{
+    APP_ENV:'test',APP_VERSION:'1.6.0',ADMIN_TOKEN_SECRET:'synthetic-admin-token-secret-32-bytes',PUBLIC_TOKEN_SECRET:'synthetic-public-token-secret-32-bytes',INVITATION_HASH_SECRET:'synthetic-invitation-hash-secret-32-bytes',SESSION_COOKIE_SECURE:'false',BACKUP_PASSPHRASE:'synthetic-backup-passphrase-for-regression'
+  })
+  return {storage,users:env.USER_REPOSITORY,env}
 }
 function evaluatorSession(storage, verifyId = 'verify_demo') {
   const row = storage.database.prepare('SELECT evaluation_id,payload_json FROM verification_codes WHERE id=?').get(verifyId)
   const verify = JSON.parse(row.payload_json)
-  return {role:'evaluator',publicVersion:0,evaluationCodeId:row.evaluation_id,verifyCodeId:verifyId,evaluatorHash:verify.evaluatorHash}
+  const publicVersion = Number(JSON.parse(storage.database.prepare('SELECT extra_json FROM app_state WHERE singleton=1').get().extra_json).publicAuthVersion || 0)
+  const identity = {role:'evaluator',publicVersion,evaluationCodeId:row.evaluation_id,verifyCodeId:verifyId,evaluatorHash:verify.evaluatorHash}
+  return {...identity,...storage.sessionRepository.issuePublic(identity,new Date(Date.now()+3600000).toISOString())}
 }
 function rules(storage) { return storage.database.prepare('SELECT payload_json FROM evaluation_rules ORDER BY list_order').all().map((row) => JSON.parse(row.payload_json)) }
+function scoreInput(storage,taskId,scores=values) { return {taskId,scores,ruleSignature:rulesSignature(rules(storage),'one_decimal')} }
 async function listen(handler) {
   const server = http.createServer((req,res) => { void handler(req,res) })
   server.listen(0,'127.0.0.1')
@@ -65,7 +66,8 @@ test('shared scoring rejects malformed input and preserves supported formulas',(
 test('bootstrap is idempotent and password changes invalidate old admin sessions',async () => {
   const {storage,users,env} = await fixture()
   try {
-    const oldToken = signToken({kind:'backend',userId:'user_admin',authVersion:0},env.ADMIN_TOKEN_SECRET,3600)
+    const issued = env.SESSION_REPOSITORY.issueAdmin(users.findUser('user_admin'),3600)
+    const oldToken = signToken({kind:'backend',userId:'user_admin',authVersion:0,sessionId:issued.sessionId},env.ADMIN_TOKEN_SECRET,3600)
     const request = new Request('http://localhost/api/admin/me',{headers:{authorization:`Bearer ${oldToken}`}})
     assert.ok(resolveAdminActor(request,env))
     assert.equal(await bootstrapDatabase(storage,{INITIAL_ADMIN_PASSWORD:'different'}),false)
@@ -103,10 +105,11 @@ test('first score freezes score rules, duplicate submit conflicts and inactive h
   try {
     const task = storage.database.prepare('SELECT * FROM evaluation_tasks ORDER BY list_order LIMIT 1').get()
     const session = evaluatorSession(storage)
-    assert.equal(env.PUBLIC_SCORE_REPOSITORY.submit(session,{taskId:task.id,scores:values}).total,91)
-    assert.throws(() => env.PUBLIC_SCORE_REPOSITORY.submit(session,{taskId:task.id,scores:values}),(error) => error.code === 'TASK_ALREADY_SUBMITTED')
+    assert.equal(env.PUBLIC_SCORE_REPOSITORY.submit(session,scoreInput(storage,task.id)).total,91)
+    assert.throws(() => env.PUBLIC_SCORE_REPOSITORY.submit(session,scoreInput(storage,task.id)),(error) => error.code === 'TASK_ALREADY_SUBMITTED')
     assert.throws(() => env.SETTINGS_REPOSITORY.updateScoreRules('eval_demo',{rules:rules(storage),rounding:'round'},actor),(error) => error.code === 'SCORE_RULES_LOCKED')
     const before = env.SCORE_REPOSITORY.listResults(actor,'eval_demo').items.find((item) => item.id === task.target_id)
+    assert.equal(before.total,null,'unpublished scores must remain hidden even from administrators')
     env.EMPLOYEE_REPOSITORY.update(task.target_id,{status:'inactive',name:'Changed after submission'},actor)
     const after = env.SCORE_REPOSITORY.listResults(actor,'eval_demo').items.find((item) => item.id === task.target_id)
     assert.equal(after.total,before.total)
@@ -123,19 +126,21 @@ test('statistical export has no evaluator linkage and restore preflight is non-m
     const now = new Date().toISOString()
     for (let i=0;i<3;i++) {
       const verifyId = `verify_test_${i}`, taskId = `task_test_${i}`
-      const verify = {id:verifyId,evaluationCodeId:'eval_demo',evaluatorHash:`hash-${i}`,codeHash:'a'.repeat(63)+i,codeFingerprint:'b'.repeat(63)+i,participantEmployeeId:`emp_00${i+3}`,status:'unused',createdAt:now}
+      const verify = {id:verifyId,evaluationCodeId:'eval_demo',...verificationCredentials(storage,'eval_demo',String(990000+i)),participantEmployeeId:`emp_00${i+3}`,status:'unused',accessStatus:'enabled',progressStatus:'unused',createdAt:now}
       storage.database.prepare('INSERT INTO verification_codes VALUES (?,?,?,?,?,?,?,?)').run(verifyId,'eval_demo',verify.participantEmployeeId,verify.codeHash,verify.codeFingerprint,'unused',JSON.stringify(verify),10+i)
       const task = {id:taskId,evaluationCodeId:'eval_demo',verifyCodeId:verifyId,targetType:'employee',targetId:baseTask.target_id,status:'pending'}
       storage.database.prepare('INSERT INTO evaluation_tasks VALUES (?,?,?,?,?,?,?,?)').run(taskId,'eval_demo',verifyId,'employee',baseTask.target_id,'pending',JSON.stringify(task),10+i)
-      env.PUBLIC_SCORE_REPOSITORY.submit(evaluatorSession(storage,verifyId),{taskId,scores:values})
+      env.PUBLIC_SCORE_REPOSITORY.submit(evaluatorSession(storage,verifyId),scoreInput(storage,taskId))
     }
     assert.equal((await env.MAINTENANCE_REPOSITORY.exportSanitized()).items.length,0)
     const ended = new Date(Date.now()-1000).toISOString()
     storage.database.prepare("UPDATE evaluation_activities SET end_time=?,payload_json=json_set(payload_json,'$.endTime',?) WHERE id='eval_demo'").run(ended,ended)
+    assert.equal((await env.MAINTENANCE_REPOSITORY.exportSanitized()).items.length,0,'ending an activity must not implicitly publish results')
+    env.PUBLICATION_REPOSITORY.publish(actor,'eval_demo')
     const statistical = await env.MAINTENANCE_REPOSITORY.exportSanitized()
     assert.equal(statistical.restorable,false)
     assert.equal(statistical.items.length,1)
-    assert.equal(statistical.items[0].reviewCount,3)
+    assert.equal(statistical.items[0].count,3)
     const serialized = JSON.stringify(statistical)
     for (const forbidden of ['taskId','verifyCodeId','participantEmployeeId','anonymousToken','evaluatorHash','audit_','verify_test_','task_test_','score_','passwordHash','codeFingerprint']) assert.equal(serialized.includes(forbidden),false,forbidden)
     assert.throws(() => env.MAINTENANCE_REPOSITORY.preflight(statistical),(error) => error.code === 'NOT_A_BACKUP')
@@ -151,12 +156,15 @@ test('statistical export has no evaluator linkage and restore preflight is non-m
     bad.scores[0].taskId = 'missing-task'
     assert.throws(() => env.MAINTENANCE_REPOSITORY.preflight(bad),(error) => error.code === 'IMPORT_INVALID')
     assert.equal(env.MAINTENANCE_REPOSITORY.revision(),revision)
-    assert.deepEqual(await env.MAINTENANCE_REPOSITORY.importData(full,actor,preview),{imported:true})
+    const restored = await env.MAINTENANCE_REPOSITORY.importData(full,actor,preview)
+    assert.equal(restored.imported,true)
+    assert.equal(restored.reauthenticationRequired,true)
+    assert.ok(restored.recoveryBackup)
     assert.equal(users.findUser('user_admin').passwordHash,originalHash)
     assert.equal(publicSession(oldRequest,env),null)
     await assert.rejects(env.MAINTENANCE_REPOSITORY.importData(full,actor,preview),(error) => error.code === 'IMPORT_PREVIEW_STALE')
     assert.deepEqual(storage.database.prepare('PRAGMA foreign_key_check').all(),[])
-  } finally { storage.close() }
+  } finally { storage.close(); await rm(env.MAINTENANCE_REPOSITORY.directory,{recursive:true,force:true}) }
 })
 
 test('future database schema is rejected before the file can be modified',async () => {

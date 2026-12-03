@@ -15,7 +15,7 @@ export async function bootstrapDatabase(storage, env) {
   if (database.prepare('SELECT 1 FROM app_state WHERE singleton=1').get()) return false
   if (!env.INITIAL_ADMIN_PASSWORD) throw new Error('INITIAL_ADMIN_PASSWORD is required for first production bootstrap')
   const fields = await passwordFields(env.INITIAL_ADMIN_PASSWORD,true)
-  const demo = env.BOOTSTRAP_DEMO_DATA !== 'false'
+  const demo = env.BOOTSTRAP_DEMO_DATA === 'true'
   return transaction(database,() => {
     // Multiple starters cannot replace an initialized database after asynchronous hashing.
     if (database.prepare('SELECT 1 FROM app_state WHERE singleton=1').get()) return false
@@ -24,7 +24,7 @@ export async function bootstrapDatabase(storage, env) {
     }
     const now = new Date().toISOString()
     const user = {id:'user_admin',username:'admin',displayName:'系统管理员',role:'admin',status:'active',departmentId:'',teamId:'',employeeId:'',authVersion:0,createdAt:now,updatedAt:now,...fields}
-    database.prepare('INSERT INTO app_state VALUES (1,4,4,?,?,?)').run(now,now,'{}')
+    database.prepare('INSERT INTO app_state VALUES (1,5,5,?,?,?)').run(now,now,'{}')
     database.prepare('INSERT INTO settings VALUES (1,?,120,90)').run('和光镜鉴')
     database.prepare('INSERT INTO users (id,username,role,status,department_id,team_id,employee_id,payload_json,list_order) VALUES (?,?,?,?,NULL,NULL,NULL,?,0)')
       .run(user.id,user.username,user.role,user.status,json(user))

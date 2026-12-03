@@ -2,6 +2,8 @@ import { appendAuditRecord } from './audit-repository.mjs'
 import { currentAuditActor } from '../../request-context.mjs'
 import { AppError, parseJson, transaction, touch } from './common.mjs'
 import { activityStatus } from '../../domain/activity.mjs'
+import { canModifyRules } from '../../domain/evaluation/lifecycle.mjs'
+import { rulesSignature } from '../../domain/evaluation/rules-signature.mjs'
 import { ROUNDING_MODES } from '../../../shared/scoring.mjs'
 import { prepareScoreRules } from '../../domain/score-rules.mjs'
 
@@ -34,10 +36,10 @@ export class SqliteSettingsRepository {
   }
   scoreRules(id, session = currentAuditActor()) {
     const available = this.visibleEvaluations(session)
-    const selected = available.find((row) => row.id === id) || available.find((row) => activityStatus(row) === 'active') || available.at(-1)
+    const selected = id ? available.find((row) => row.id === id) : available.find((row) => activityStatus(row) === 'active') || available.at(-1)
     if (!selected) throw new AppError('暂无评价活动',404,'NOT_FOUND')
     const rules = this.database.prepare('SELECT payload_json FROM evaluation_rules WHERE evaluation_id=? ORDER BY list_order').all(selected.id).map((row) => parseJson(row.payload_json))
-    const locked = selected.status === 'archived' || Boolean(this.database.prepare('SELECT 1 FROM scores WHERE evaluation_id=? LIMIT 1').get(selected.id))
+    const locked = !canModifyRules({...parseJson(selected.payload_json),...selected},Number(Boolean(this.database.prepare('SELECT 1 FROM scores WHERE evaluation_id=? LIMIT 1').get(selected.id))))
     const periods = this.database.prepare('SELECT * FROM review_periods ORDER BY list_order').all().map((row) => ({...parseJson(row.payload_json),id:row.id,name:row.name,status:row.status,startTime:row.start_time,endTime:row.end_time}))
     return {
       evaluation:{id:selected.id,name:selected.name,periodId:selected.period_id,status:activityStatus(selected)},rules,
@@ -54,13 +56,13 @@ export class SqliteSettingsRepository {
     return transaction(this.database,() => {
       const row = this.visibleEvaluations(session).find((item) => item.id === id)
       if (!row) throw new AppError('评价活动不存在或无权操作',404,'NOT_FOUND')
-      if (row.status === 'archived') throw new AppError('已归档活动为只读状态',409,'EVALUATION_ARCHIVED')
+      if (!canModifyRules({...parseJson(row.payload_json),...row})) throw new AppError('已归档活动为只读状态',409,'EVALUATION_ARCHIVED')
       if (this.database.prepare('SELECT 1 FROM scores WHERE evaluation_id=? LIMIT 1').get(id)) throw new AppError('活动已收到评分，不能更改计分规则',409,'SCORE_RULES_LOCKED')
       this.database.prepare('DELETE FROM evaluation_rules WHERE evaluation_id=?').run(id)
       const insert = this.database.prepare('INSERT INTO evaluation_rules (evaluation_id,rule_id,name,min_value,max_value,weight,operation,enabled,payload_json,list_order) VALUES (?,?,?,?,?,?,?,?,?,?)')
       rules.forEach((rule,index) => insert.run(id,rule.id,rule.name,rule.min,rule.max,rule.weight,rule.operation,rule.enabled ? 1 : 0,JSON.stringify(rule),index))
       const now = new Date().toISOString()
-      this.database.prepare("UPDATE evaluation_activities SET payload_json=json_set(payload_json,'$.rounding',?,'$.updatedAt',?) WHERE id=?").run(rounding,now,id)
+      this.database.prepare("UPDATE evaluation_activities SET payload_json=json_set(payload_json,'$.rounding',?,'$.updatedAt',?,'$.rulesSignature',?,'$.ruleVersion',COALESCE(json_extract(payload_json,'$.ruleVersion'),1)+1) WHERE id=?").run(rounding,now,rulesSignature(rules,rounding),id)
       appendAuditRecord(this.database,'score_rules.update',{evaluationId:id},session,now)
       touch(this.database,now)
       return {saved:true}
