@@ -14,6 +14,7 @@ const versionOf = (user) => Number.isSafeInteger(Number(user.authVersion)) && Nu
 export class SqliteUserRepository {
   constructor(storage) {
     if (!storage?.database) throw new Error('SqliteUserRepository requires relational storage')
+    this.storage = storage
     this.database = storage.database
   }
   rowById(id) { return this.database.prepare('SELECT * FROM users WHERE id=?').get(id) }
@@ -67,6 +68,7 @@ export class SqliteUserRepository {
     if (!actor?.userId || actor.authVersion === undefined) return
     const user = this.findUser(actor.userId)
     if (!user || user.status !== 'active' || versionOf(user) !== Number(actor.authVersion) || user.role !== actor.role) throw new AppError('账号权限已发生变化，请重新登录',401,'SESSION_EXPIRED')
+    if (actor.sessionId && !this.storage.sessionRepository?.validAdmin(actor)) throw new AppError('后台登录已失效',401,'SESSION_EXPIRED')
   }
   audit(action, detail, at) { appendAuditRecord(this.database,action,detail,currentAuditActor() || {},at); touch(this.database,at) }
 

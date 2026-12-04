@@ -96,7 +96,7 @@ async function enterTimed() {
         </button>
         <ol class="entry-notes">
           <li><b>1.</b><span>请输入管理员分发的 6 位数字邀请码，校验通过后即可开始评价。</span></li>
-          <li><b>2.</b><span>邀请码仅用于确认评价资格，提交后不可重复使用。</span></li>
+          <li><b>2.</b><span>邀请码用于确认评价资格；活动有效期内可继续未完成的任务，已提交的评价不能重复提交。</span></li>
           <li><b>3.</b><span>评分在活动结束并发布后按最小样本量汇总；不足样本量的结果不显示。</span></li>
         </ol>
       </form>

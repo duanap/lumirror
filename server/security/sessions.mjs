@@ -29,7 +29,8 @@ export function migrateSecuritySchema(database) {
 export function initializeSecurity(storage, configuration) {
   storage.credentialSecret = configuration.INVITATION_HASH_SECRET || (configuration.APP_ENV !== 'production' ? configuration.PUBLIC_TOKEN_SECRET : '')
   if (!storage.credentialSecret) throw new AppError('INVITATION_HASH_SECRET is required',500,'CREDENTIAL_CONFIG_INVALID')
-  migrateSecuritySchema(storage.database)
+  // Relational storage applies Schema 5 before the application graph is built.
+  // Session DDL belongs to that migration, not every application initialization.
   migrateCredentials(storage)
   storage.sessionRepository = new SqliteSessionRepository(storage)
   return storage.sessionRepository

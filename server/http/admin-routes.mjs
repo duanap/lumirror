@@ -36,9 +36,11 @@ export const adminRoutes = [
     const limiter = ctx.env.RATE_LIMITER
     const account = rateKey(ctx.env.ADMIN_TOKEN_SECRET,'login-failure',ctx.clientAddress,username.toLowerCase())
     limiter.take(rateKey(ctx.env.ADMIN_TOKEN_SECRET,'login-traffic',ctx.clientAddress),80,300000)
-    limiter.check(account,10)
+    // Reserve the attempt before yielding to password hashing. Checking first
+    // and counting only failures afterwards allows concurrent guesses through.
+    limiter.take(account,10,300000)
     const user = await ctx.env.USER_REPOSITORY.login(username,ctx.input.password)
-    if (!user) { limiter.take(account,10,300000); throw new AppError('账号或密码错误',401,'INVALID_CREDENTIALS') }
+    if (!user) throw new AppError('账号或密码错误',401,'INVALID_CREDENTIALS')
     limiter.forget(account)
     return jsonResponse({success:true,user:userView(user)},200,cookieFor(user,ctx.env))
   }),
