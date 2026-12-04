@@ -49,7 +49,7 @@ export class SqlitePublicationRepository {
       } else {
         const rules=activity.rules
         const threshold=minimumSample(activity)
-        const signature=rulesSignature(rules,activity.rounding || 'one_decimal')
+        const signature=rulesSignature(rules,activity.rounding || 'one_decimal',activity.scoringVersion)
         const aggregates=new Map(this.database.prepare(`SELECT s.target_type,s.target_id,COUNT(*) AS count,
           COUNT(DISTINCT CASE WHEN v.participant_employee_id IS NOT NULL THEN 'employee:'||v.participant_employee_id ELSE 'invite:'||v.id END) AS reviewers,
           SUM(CASE WHEN v.id IS NULL THEN 1 ELSE 0 END) AS missing,SUM(CAST(ROUND(s.total*10) AS INTEGER)) AS total_tenths

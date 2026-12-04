@@ -80,7 +80,7 @@ export const publicRoutes = [
     const result = ctx.env.TASK_REPOSITORY.findCurrentTask({evaluationId:session.evaluationCodeId,verifyId:session.verifyCodeId,timedInviteId:session.timedInviteId || ''})
     assertUsable(result,session)
     if (!result.task) deny(result.remaining === 0 ? '已完成全部评价' : '没有待评价任务',404,result.remaining === 0 ? 'COMPLETED' : 'NO_TASKS')
-    return ok({id:result.task.id,target:result.task.target,targetType:result.task.targetType,evaluation:{id:result.evaluation.id,name:result.evaluation.name,teamName:result.evaluation.teamName},rules:result.rules,rounding:result.evaluation.rounding || 'one_decimal',ruleSignature:rulesSignature(result.rules,result.evaluation.rounding || 'one_decimal'),ruleVersion:Number(result.evaluation.ruleVersion || 1),remaining:result.remaining,timed:Boolean(result.timedInvite),expiresAt:result.timedInvite?.expiresAt || null})
+    return ok({id:result.task.id,target:result.task.target,targetType:result.task.targetType,evaluation:{id:result.evaluation.id,name:result.evaluation.name,teamName:result.evaluation.teamName},rules:result.rules,rounding:result.evaluation.rounding || 'one_decimal',scoringVersion:result.evaluation.scoringVersion,ruleSignature:rulesSignature(result.rules,result.evaluation.rounding || 'one_decimal',result.evaluation.scoringVersion),ruleVersion:Number(result.evaluation.ruleVersion || 1),remaining:result.remaining,timed:Boolean(result.timedInvite),expiresAt:result.timedInvite?.expiresAt || null})
   }},
   {method:'GET',path:'/public/remaining',handler:(ctx) => {
     const session = assertSession(ctx)

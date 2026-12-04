@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { AppError } from '../http/errors.mjs'
 import { prepareScoreRules } from './score-rules.mjs'
-import { ROUNDING_MODES, calculateScore } from '../../shared/scoring.mjs'
+import { ROUNDING_MODES, SCORING_VERSIONS, LEGACY_SCORING_VERSION, calculateScore } from '../../shared/scoring.mjs'
 import { assertDateRange, assertWithinPeriod, getActivityPhase } from './evaluation/lifecycle.mjs'
 import { rulesSignature } from './evaluation/rules-signature.mjs'
 import { CREDENTIAL_VERSION, progressState } from '../security/credentials.mjs'
@@ -107,7 +107,8 @@ export function prepareImportSnapshot(input, currentUsers) {
     evaluation.rules = prepareScoreRules(evaluation.rules)
     evaluation.rounding ||= 'one_decimal'
     if (!ROUNDING_MODES.includes(evaluation.rounding)) fail('Invalid rounding mode')
-    const signature = rulesSignature(evaluation.rules,evaluation.rounding)
+    if (!SCORING_VERSIONS.includes(evaluation.scoringVersion === undefined ? LEGACY_SCORING_VERSION : evaluation.scoringVersion)) fail('Unsupported scoring version','IMPORT_SCORING_VERSION')
+    const signature = rulesSignature(evaluation.rules,evaluation.rounding,evaluation.scoringVersion)
     if (evaluation.rulesSignature && evaluation.rulesSignature !== signature) fail('Evaluation scoring signature does not match historical rules','IMPORT_RULE_MISMATCH')
     if (evaluation.ruleVersion !== undefined && (!Number.isInteger(evaluation.ruleVersion) || evaluation.ruleVersion < 1)) fail('Invalid rule version')
     evaluation.rulesSignature = signature
@@ -183,8 +184,9 @@ export function prepareImportSnapshot(input, currentUsers) {
     const evaluation = maps.evaluationCodes.get(score.evaluationCodeId)
     const enabled = evaluation.rules.filter((rule) => rule.enabled).map((rule) => rule.id)
     if (Object.keys(score.values).length !== enabled.length || Object.keys(score.values).some((key) => !enabled.includes(key))) fail(`Score ${score.id} has missing or unexpected dimensions`,'IMPORT_SCORE_INVALID')
-    const calculated = calculateScore(score.values,evaluation.rules,evaluation.rounding)
+    const calculated = calculateScore(score.values,evaluation.rules,evaluation.rounding,evaluation.scoringVersion)
     if (calculated === null || calculated !== score.total) fail(`Score ${score.id} does not match its integer ranges and historical calculation`,'IMPORT_SCORE_INVALID')
+    if (score.scoringVersion !== undefined && score.scoringVersion !== (evaluation.scoringVersion === undefined ? LEGACY_SCORING_VERSION : evaluation.scoringVersion)) fail('Score calculation version differs from its activity','IMPORT_SCORING_VERSION')
     if ((score.rulesSignature && score.rulesSignature !== evaluation.rulesSignature) || (score.ruleVersion !== undefined && score.ruleVersion !== evaluation.ruleVersion)) fail(`Score ${score.id} references a different rule version`,'IMPORT_RULE_MISMATCH')
     scoredTasks.add(score.taskId)
   }

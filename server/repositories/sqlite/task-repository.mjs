@@ -454,7 +454,7 @@ export class SqliteTaskRepository {
     evaluation.name ||= parseJson(evaluationRow.payload_json).name || ''
     const evaluationView = {
       id:evaluation.id, name:evaluation.name, teamName:team?.name || '',
-      status:evaluation.status, startTime:evaluation.startTime, endTime:evaluation.endTime, rounding:evaluation.rounding,ruleVersion:Number(evaluation.ruleVersion || 1)
+      status:evaluation.status, startTime:evaluation.startTime, endTime:evaluation.endTime, rounding:evaluation.rounding,scoringVersion:evaluation.scoringVersion,ruleVersion:Number(evaluation.ruleVersion || 1)
     }
     if (!taskRow) return { evaluation:evaluationView, rules, timedInvite, remaining, expected, submitted, task:null }
 

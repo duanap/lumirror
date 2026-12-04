@@ -37,7 +37,8 @@ export class SqlitePublicScoreRepository {
       if (taskRow.status !== 'pending' || this.database.prepare('SELECT 1 FROM scores WHERE task_id=?').get(taskRow.id)) throw new AppError('该评价对象已评价，不能重复提交',409,'TASK_ALREADY_SUBMITTED')
       const rules = this.database.prepare('SELECT * FROM evaluation_rules WHERE evaluation_id=? ORDER BY list_order').all(evaluation.id)
         .map((row) => ({id:row.rule_id,name:row.name,min:Number(row.min_value),max:Number(row.max_value),weight:Number(row.weight),operation:row.operation,enabled:Boolean(row.enabled)}))
-      const signature=rulesSignature(rules,parseJson(evaluation.payload_json).rounding || 'one_decimal')
+      const definition=parseJson(evaluation.payload_json)
+      const signature=rulesSignature(rules,definition.rounding || 'one_decimal',definition.scoringVersion)
       if (input.ruleSignature!==signature) throw new AppError('评分规则已变化，请重新加载后填写',409,'SCORE_RULES_CHANGED')
       const enabled = rules.filter((rule) => rule.enabled)
       const scores = input.scores
@@ -45,7 +46,7 @@ export class SqlitePublicScoreRepository {
       const allowed = new Set(enabled.map((rule) => rule.id))
       if (Object.keys(scores).some((id) => !allowed.has(id))) throw new AppError('评分包含未启用的维度',400,'INVALID_SCORES')
       const values = Object.fromEntries(enabled.map((rule) => [rule.id,scores[rule.id]]))
-      const total = calculateScore(values,rules,parseJson(evaluation.payload_json).rounding || 'one_decimal')
+      const total = calculateScore(values,rules,definition.rounding || 'one_decimal',definition.scoringVersion)
       if (total === null) throw new AppError('请为每个维度填写规定范围内的整数',400,'INVALID_SCORES')
       const target = taskRow.target_type === 'team'
         ? this.database.prepare('SELECT t.name,d.name AS departmentName,t.name AS teamName FROM teams t JOIN departments d ON d.id=t.department_id WHERE t.id=? AND t.status=?').get(taskRow.target_id,'active')
@@ -55,7 +56,7 @@ export class SqlitePublicScoreRepository {
       const targetSnapshot={...target,...(historicalTarget ? {name:historicalTarget.targetName || target.name,departmentId:historicalTarget.departmentId,departmentName:historicalTarget.departmentName,teamId:historicalTarget.teamId,teamName:historicalTarget.teamName,organizationSource:historicalTarget.source} : {})}
       const verify = {...parseJson(verifyRow.payload_json),id:verifyRow.id,evaluationCodeId:evaluation.id,status:verifyRow.status}
       const task = {...parseJson(taskRow.payload_json),id:taskRow.id,status:'submitted',submittedAt:now.toISOString()}
-      const score = {id:`score_${hash(`${verifyRow.id}:${taskRow.id}`)}`,evaluationCodeId:evaluation.id,taskId:taskRow.id,targetType:taskRow.target_type,targetId:taskRow.target_id,anonymousToken:hash(`${verify.evaluatorHash}:${taskRow.id}`),values,total,createdAt:now.toISOString(),targetSnapshot,rulesSignature:signature,ruleVersion:Number(parseJson(evaluation.payload_json).ruleVersion || 1)}
+      const score = {id:`score_${hash(`${verifyRow.id}:${taskRow.id}`)}`,evaluationCodeId:evaluation.id,taskId:taskRow.id,targetType:taskRow.target_type,targetId:taskRow.target_id,anonymousToken:hash(`${verify.evaluatorHash}:${taskRow.id}`),values,total,createdAt:now.toISOString(),targetSnapshot,scoringVersion:definition.scoringVersion,rulesSignature:signature,ruleVersion:Number(parseJson(evaluation.payload_json).ruleVersion || 1)}
       const progress = this.scoreRepository.submitAtomic({evaluationId:evaluation.id,verifyId:verifyRow.id,taskId:taskRow.id,score,task,verify,timedInvite},{transactionOpen:true})
       return {remaining:progress.remaining,completed:progress.completed,total,timed:Boolean(timedInvite),expiresAt:timedInvite?.expiresAt || null}
     })

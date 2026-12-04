@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt } from 'node:crypto'
 import { promisify } from 'node:util'
-import { DatabaseSync, backup } from 'node:sqlite'
-import { mkdir, chmod, readFile, writeFile, rm, rename, stat } from 'node:fs/promises'
+import { backup } from 'node:sqlite'
+import { openSqliteConnection } from './connection.mjs'
+import { mkdir, mkdtemp, chmod, readFile, writeFile, rm, rename, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { AppError } from '../http/errors.mjs'
 
@@ -47,7 +48,7 @@ export async function decryptBackup(envelope,password,{maxBytes=MAX_UPLOAD_BYTES
   finally { key.fill(0) }
 }
 export function verifyDatabaseFile(file) {
-  const db=new DatabaseSync(file,{readOnly:true})
+  const db=openSqliteConnection(file,{readOnly:true})
   try {
     if (db.prepare('PRAGMA integrity_check').get().integrity_check!=='ok' || db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('Backup integrity validation failed')
     return {schemaVersion:Number(db.prepare('PRAGMA user_version').get().user_version),verified:true}
@@ -57,15 +58,20 @@ export async function encryptedDatabaseBackup(database,directory,password,{prefi
   passphrase(password)
   await mkdir(directory,{recursive:true,mode:0o700});await chmod(directory,0o700)
   const suffix=`${new Date().toISOString().replace(/[:.]/g,'-')}-${randomBytes(6).toString('hex')}`
-  const temporary=path.join(directory,`.${prefix}-${suffix}.sqlite`),target=path.join(directory,`${prefix}-${suffix}.backup.json`)
+  const temporaryDirectory=await mkdtemp(path.join(directory,`.${prefix}-`))
+  const temporary=path.join(temporaryDirectory,'database.sqlite'),encrypted=path.join(temporaryDirectory,'encrypted.backup.json'),target=path.join(directory,`${prefix}-${suffix}.backup.json`)
   try {
     await backup(database,temporary)
     await chmod(temporary,0o600)
     if ((await stat(temporary)).size>maxBytes) throw new AppError('SQLite 备份超过当前工具支持的大小上限',413,'BACKUP_TOO_LARGE')
     const verification=verifyDatabaseFile(temporary)
     const envelope=await encryptBackup(await readFile(temporary),password,{kind:'sqlite',maxBytes})
-    await writeFile(`${target}.tmp`,JSON.stringify(envelope),{mode:0o600,flag:'wx'})
-    await rename(`${target}.tmp`,target)
+    await writeFile(encrypted,JSON.stringify(envelope),{mode:0o600,flag:'wx'})
+    await rename(encrypted,target)
     return {file:target,...verification}
-  } finally { await rm(temporary,{force:true});await rm(`${target}.tmp`,{force:true}) }
+  } finally {
+    // Validation may create WAL/SHM sidecars. Clean only the private directory
+    // atomically allocated by this operation, never a guessed PID/path owner.
+    await rm(temporaryDirectory,{recursive:true,force:true})
+  }
 }

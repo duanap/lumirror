@@ -20,7 +20,7 @@ export function resultActivity(activity) {
     periodId:activity.periodId,periodName:activity.periodName,teamId:activity.teamId,
     teamName:activity.teamName,departmentId:activity.departmentId,departmentName:activity.departmentName,
     status:activity.status,startTime:activity.startTime,endTime:activity.endTime,
-    rounding:activity.rounding || 'one_decimal',rulesSignature:activity.rulesSignature,
+    rounding:activity.rounding || 'one_decimal',scoringVersion:activity.scoringVersion,rulesSignature:activity.rulesSignature,
     minSampleSize:minimumSample(activity),publicationStatus:publicationStatus(activity),publishedAt:activity.publishedAt || null
   }
 }

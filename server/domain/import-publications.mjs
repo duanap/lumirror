@@ -23,8 +23,9 @@ export function validateImportedPublications(data) {
     const activity=activities.get(item.evaluationId),snapshot=item.snapshot
     if (!activity || published.has(item.evaluationId) || !['published','withdrawn'].includes(item.state) || !Number.isFinite(Date.parse(item.publishedAt)) || !snapshot?.activity || snapshot.activity.id!==activity.id || !Array.isArray(snapshot.rules)) fail('Invalid publication identity or state')
     if (snapshot.aggregationVersion && snapshot.aggregationVersion!==AGGREGATION_VERSION) fail('Unsupported publication aggregation version')
-    const signature=rulesSignature(activity.rules,activity.rounding || 'one_decimal')
-    if (snapshot.signature!==signature || rulesSignature(prepareScoreRules(snapshot.rules),snapshot.activity.rounding || 'one_decimal')!==signature || snapshot.minimumSampleSize!==minimumSample(activity)) fail('Publication scoring rules or privacy policy do not match')
+    if (snapshot.activity.scoringVersion !== activity.scoringVersion) fail('Publication scoring version does not match activity')
+    const signature=rulesSignature(activity.rules,activity.rounding || 'one_decimal',activity.scoringVersion)
+    if (snapshot.signature!==signature || rulesSignature(prepareScoreRules(snapshot.rules),snapshot.activity.rounding || 'one_decimal',snapshot.activity.scoringVersion)!==signature || snapshot.minimumSampleSize!==minimumSample(activity)) fail('Publication scoring rules or privacy policy do not match')
     if (Date.parse(item.publishedAt)<Date.parse(activity.terminatedAt || activity.endTime)) fail('Publication predates activity close')
     if ((activity.publicationState || activity.publicationStatus)!==item.state || activity.publishedAt!==item.publishedAt) fail('Publication metadata do not match activity')
     published.set(item.evaluationId,item)

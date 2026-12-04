@@ -19,7 +19,7 @@ const submitting = ref(false)
 const now = ref(Date.now())
 let timer: ReturnType<typeof setInterval> | undefined
 
-const total = computed(() => task.value ? calculateScore(scores,task.value.rules,task.value.rounding) : null)
+const total = computed(() => task.value ? calculateScore(scores,task.value.rules,task.value.rounding,task.value.scoringVersion) : null)
 const enabledRules = computed(() => task.value?.rules.filter((item) => item.enabled) || [])
 const formula = computed(() => {
   if (!task.value) return ''

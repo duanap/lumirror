@@ -5,7 +5,7 @@ import { transaction, touch } from './common.mjs'
 import { getActivityPhase, hasPublication, canArchive, assertDateRange, assertWithinPeriod } from '../../domain/evaluation/lifecycle.mjs'
 import { prepareScoreRules } from '../../domain/score-rules.mjs'
 import { rulesSignature } from '../../domain/evaluation/rules-signature.mjs'
-import { ROUNDING_MODES } from '../../../shared/scoring.mjs'
+import { ROUNDING_MODES, CURRENT_SCORING_VERSION } from '../../../shared/scoring.mjs'
 import { verificationCredentials, credentialDigest } from '../../security/credentials.mjs'
 import { createHash } from 'node:crypto'
 
@@ -192,7 +192,7 @@ export class SqliteEvaluationRepository {
     const linkCode = this.uniqueLinkCode()
     const evaluation = {
       id:evaluationId,code:evaluationCode,linkCode,name,periodId:period.id,teamId:team.id,departmentId:team.department_id,status:'active',
-      startTime,endTime,rules,rounding,rulesSignature:rulesSignature(rules,rounding),ruleVersion:1,minSampleSize,publicationState:'unpublished',participantMode,participantEmployeeIds,targetType,
+      startTime,endTime,rules,rounding,scoringVersion:CURRENT_SCORING_VERSION,rulesSignature:rulesSignature(rules,rounding,CURRENT_SCORING_VERSION),ruleVersion:1,minSampleSize,publicationState:'unpublished',participantMode,participantEmployeeIds,targetType,
       targetMode:targetType === 'team' ? targetMode : employeeTargetScope === 'custom' ? 'selected' : 'all',employeeTargetScope,targetTeamId,targetDepartmentId,
       targetEmployeeIds,targetTeamIds,excludeSelf:targetType === 'employee' && input.excludeSelf !== false,createdAt,updatedAt:createdAt
     }

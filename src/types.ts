@@ -69,6 +69,7 @@ export interface EvaluationTask {
   evaluation: { id: string; name: string; code: string; teamName: string }
   rules: ScoreRule[]
   rounding: 'round' | 'one_decimal' | 'floor'
+  scoringVersion?: 'legacy-float-v1' | 'integer-weight-v1'
   remaining: number
   timed?: boolean
   expiresAt?: string | null

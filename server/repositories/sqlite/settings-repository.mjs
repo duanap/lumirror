@@ -62,7 +62,7 @@ export class SqliteSettingsRepository {
       const insert = this.database.prepare('INSERT INTO evaluation_rules (evaluation_id,rule_id,name,min_value,max_value,weight,operation,enabled,payload_json,list_order) VALUES (?,?,?,?,?,?,?,?,?,?)')
       rules.forEach((rule,index) => insert.run(id,rule.id,rule.name,rule.min,rule.max,rule.weight,rule.operation,rule.enabled ? 1 : 0,JSON.stringify(rule),index))
       const now = new Date().toISOString()
-      this.database.prepare("UPDATE evaluation_activities SET payload_json=json_set(payload_json,'$.rounding',?,'$.updatedAt',?,'$.rulesSignature',?,'$.ruleVersion',COALESCE(json_extract(payload_json,'$.ruleVersion'),1)+1) WHERE id=?").run(rounding,now,rulesSignature(rules,rounding),id)
+      this.database.prepare("UPDATE evaluation_activities SET payload_json=json_set(payload_json,'$.rounding',?,'$.updatedAt',?,'$.rulesSignature',?,'$.ruleVersion',COALESCE(json_extract(payload_json,'$.ruleVersion'),1)+1) WHERE id=?").run(rounding,now,rulesSignature(rules,rounding,parseJson(row.payload_json).scoringVersion),id)
       appendAuditRecord(this.database,'score_rules.update',{evaluationId:id},session,now)
       touch(this.database,now)
       return {saved:true}
