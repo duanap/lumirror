@@ -1,6 +1,6 @@
-import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { migratePrivacySchema, SCHEMA_VERSION } from './migrations/005-privacy.mjs'
+import { openSqliteConnection, inspectSchema, assertSchemaVersion, enableWal } from './connection.mjs'
 
 const DATABASE_KEY = 'employee_review_db_v1'
 const COLLECTION_KEYS = [
@@ -21,6 +21,23 @@ const DELETE_ORDER = [
   'evaluation_rules', 'evaluation_participants', 'evaluation_targets', 'evaluation_activities',
   'users', 'employee_tags', 'employees', 'member_tags', 'teams', 'departments', 'review_periods', 'audit_logs', 'settings', 'app_state'
 ]
+
+const REQUIRED_TABLES = [...DELETE_ORDER,'admin_sessions','evaluation_sessions','maintenance_runs']
+const REQUIRED_COLUMNS = {
+  evaluation_targets:['target_type','target_id'],evaluation_tasks:['target_type','target_id'],
+  scores:['target_type','target_id'],evaluation_rules:['operation']
+}
+const currentSchema = (schema) => schema.version === SCHEMA_VERSION && (!schema.hasState || schema.schemaVersion === SCHEMA_VERSION && schema.domainVersion === SCHEMA_VERSION)
+
+function assertCompleteSchema(database) {
+  const tables = new Set(database.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name))
+  const missing = REQUIRED_TABLES.filter((name) => !tables.has(name))
+  if (missing.length) throw new Error(`Schema ${SCHEMA_VERSION} is incomplete; missing tables: ${missing.join(', ')}. Restore a verified backup before reopening.`)
+  for (const [table,required] of Object.entries(REQUIRED_COLUMNS)) {
+    const columns = new Set(database.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name))
+    if (required.some((name) => !columns.has(name))) throw new Error(`Schema ${SCHEMA_VERSION} is incomplete; missing columns in ${table}`)
+  }
+}
 
 const json = (value) => JSON.stringify(value ?? null)
 const parseJson = (value, fallback) => value === null || value === undefined || value === '' ? fallback : JSON.parse(value)
@@ -57,27 +74,35 @@ function rowsByParent(rows, parentKey, valueKey = null) {
 }
 
 export class RelationalSqliteStorage {
-  constructor(databaseFile) {
+  constructor(databaseFile, options = {}) {
     this.databaseFile=databaseFile
     if (databaseFile!==':memory:' && existsSync(databaseFile)) {
-      const probe=new DatabaseSync(databaseFile,{readOnly:true})
+      const probe=openSqliteConnection(databaseFile,{...options,readOnly:true})
       try {
-        const version=Number(probe.prepare('PRAGMA user_version').get().user_version || 0)
-        const hasState=probe.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_state'").get()
-        const state=hasState ? probe.prepare('SELECT schema_version,domain_version FROM app_state WHERE singleton=1').get() : null
-        if (Math.max(version,Number(state?.schema_version || 0),Number(state?.domain_version || 0))>SCHEMA_VERSION) throw new Error(`Database was created by a newer application; supports schema ${SCHEMA_VERSION}`)
+        const schema=inspectSchema(probe)
+        assertSchemaVersion(schema,SCHEMA_VERSION)
+        if (currentSchema(schema)) assertCompleteSchema(probe)
       } finally { probe.close() }
     }
-    this.database = new DatabaseSync(databaseFile)
-    this.database.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;')
-    const legacyKv = this.database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv_store'").get()
-    const relationalState = this.database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_state'").get()
-    if (legacyKv && !relationalState) {
+    this.database = openSqliteConnection(databaseFile,{...options,readOnly:false})
+    try {
+      // Recheck on the real connection before any file-changing PRAGMA. Existing
+      // databases with a newer version must never be rewritten by this process.
+      const schema=inspectSchema(this.database)
+      assertSchemaVersion(schema,SCHEMA_VERSION)
+      if (schema.legacyKv && !schema.hasStateTable) throw new Error('Legacy KV SQLite database detected; automatic data migration is disabled')
+      const current=currentSchema(schema)
+      if (current) assertCompleteSchema(this.database)
+      this.database.exec('PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL')
+      if (databaseFile!==':memory:') enableWal(this.database)
+      if (!current) {
+        this.createSchema()
+        migratePrivacySchema(this.database)
+      }
+    } catch (error) {
       this.database.close()
-      throw new Error('Legacy KV SQLite database detected; automatic data migration is disabled')
+      throw error
     }
-    this.createSchema()
-    migratePrivacySchema(this.database)
   }
 
   getSchemaVersion() {
@@ -410,7 +435,8 @@ export class RelationalSqliteStorage {
   }
 
   close() {
-    this.database.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-    this.database.close()
+    if (!this.database.isOpen) return
+    try {this.database.exec('PRAGMA wal_checkpoint(TRUNCATE)')}
+    finally {this.database.close()}
   }
 }

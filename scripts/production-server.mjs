@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { openSqliteConnection, inspectSchema, assertSchemaVersion } from '../server/storage/connection.mjs'
 import { productionConfiguration } from '../server/config/production.mjs'
 import { SCHEMA_VERSION } from '../server/storage/migrations/005-privacy.mjs'
 import { startMaintenanceScheduler } from '../server/maintenance/scheduler.mjs'
@@ -16,10 +16,11 @@ const host=configuration.HOST,port=configuration.PORT
 const dataDir=configuration.DATA_DIR
 const databaseFile=path.join(dataDir,'lumirror.sqlite')
 if (existsSync(databaseFile)) {
-  const probe=new DatabaseSync(databaseFile,{readOnly:true})
+  const probe=openSqliteConnection(databaseFile,{readOnly:true})
   try {
-    const version=Number(probe.prepare('PRAGMA user_version').get().user_version || 0)
-    if (version<SCHEMA_VERSION) throw new Error('Run npm run db:migrate with a verified encrypted backup before starting Schema 5; the production process does not migrate an existing database automatically')
+    const schema=inspectSchema(probe)
+    assertSchemaVersion(schema,SCHEMA_VERSION)
+    if (schema.version<SCHEMA_VERSION || schema.hasState && Math.min(schema.schemaVersion,schema.domainVersion)<SCHEMA_VERSION) throw new Error('Run npm run db:migrate with a verified encrypted backup before starting Schema 5; the production process does not migrate an existing database automatically')
   } finally { probe.close() }
 }
 process.umask(0o077)
