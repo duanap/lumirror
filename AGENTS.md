@@ -37,10 +37,15 @@ Run the applicable commands from the repository root:
 - `npm run test:r2:domain-closeout`
 - `npm run check:snapshot-usage -- --expect-clean`
 - `npm run test:hardening` and `npm run test:e2e`
+- `npm run test:r2:repository-concurrency -- --iterations 100` for SQLite startup/concurrency changes
+- `npm run test:recovery -- --profile medium` for migration/restore changes
+- `npm run test:performance -- --enforce-targets` when investigating capacity; record environment and data shape
 - `npm run build`
 - `npm run docs:validate` and `npm run docs:build`
 
 Run new targeted regression tests as well. A successful syntax check is not a runtime test. A previous commit's successful CI is not evidence for a new commit. Record exactly which checks ran and which could not run, including browser and deployment checks.
+
+The supported CI matrix includes Node 22.16.0 and current Node 22. Required checks `validate` and `browser` aggregate both runtimes and must fail if a prerequisite is failed, skipped or cancelled. New activities use versioned integer weighted scoring; unversioned historical activities retain legacy arithmetic and signatures. Do not rewrite historical totals to make new calculations pass.
 
 ## Git, releases and deployment
 

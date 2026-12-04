@@ -1,157 +1,595 @@
 {
-  "recordedAt": "2026-12-03",
+  "recordedAt": "2026-12-04",
   "timezone": "Asia/Shanghai",
-  "baseline": "fac544ab988c765d44b799e6b4ae43e7fa005a6c",
-  "implementationCommit": "ffcff67cb674232b4a52659ed29aa72a232c321a",
-  "implementationTree": "ddefce81c927054663540d85d1b38dfdc536f0f3",
-  "runtime": {
-    "node": "v22.16.0",
-    "npm": "11.19.1"
+  "scope": "T01-T10 release hardening; synthetic local data; no production operations",
+  "mainBaseline": "fac544ab988c765d44b799e6b4ae43e7fa005a6c",
+  "implementationBaseline": "fe9cc5707ca023f7616b8e4f152a253bc8a2ad0e",
+  "pullRequest": "https://github.com/duanap/lumirror/pull/12",
+  "sourceFingerprint": {
+    "algorithm": "SHA-256",
+    "definition": "sorted tracked and non-ignored source paths; excludes docs/, docs-center/ and Markdown; update hash with UTF-8 path, NUL, file bytes, NUL",
+    "fileCount": 178,
+    "sha256": "c988771a145c9e86fc09a5c34281fca680465000b9f2ce97511cd828f35686f9"
   },
-  "installation": {
-    "command": "npm ci",
-    "exitCode": 0
-  },
-  "checksStartedAt": "2026-12-03T11:33:00.068Z",
-  "checksCompletedAt": "2026-12-03T11:33:44.544Z",
-  "checks": [
+  "runtimes": [
     {
-      "name": "audit",
-      "command": "npm audit",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 6783
+      "node": "v22.16.0",
+      "npm": "10.9.9",
+      "gatesPassed": 18,
+      "gatesFailed": 0,
+      "phaseWindows": [
+        {
+          "phase": "install",
+          "startedAt": "2026-12-04T03:43:00.243269+00:00",
+          "completedAt": "2026-12-04T03:43:05.884745+00:00"
+        },
+        {
+          "phase": "backend",
+          "startedAt": "2026-12-04T03:37:18.699316+00:00",
+          "completedAt": "2026-12-04T03:38:00.032342+00:00"
+        },
+        {
+          "phase": "build",
+          "startedAt": "2026-12-04T03:43:05.998879+00:00",
+          "completedAt": "2026-12-04T03:43:18.599125+00:00"
+        },
+        {
+          "phase": "browser",
+          "startedAt": "2026-12-04T03:35:10.550781+00:00",
+          "completedAt": "2026-12-04T03:38:53.353455+00:00"
+        }
+      ],
+      "checks": [
+        {
+          "name": "install",
+          "command": "npm ci",
+          "exitCode": 0,
+          "durationMs": 5641,
+          "logSha256": "043995dec9a7af26204d6bf0fd2709fe879b8023c31dd9206d5af4141d03c5a3"
+        },
+        {
+          "name": "audit",
+          "command": "npm audit",
+          "exitCode": 0,
+          "durationMs": 7204,
+          "logSha256": "6d8c5c8f3d7684adb070417bd608d01ae90aa3dc26a65af03ffda4955f38d9a3"
+        },
+        {
+          "name": "functions",
+          "command": "npm run check:functions",
+          "exitCode": 0,
+          "durationMs": 165,
+          "logSha256": "cbccadb4eb10fb1f46680c759021edbe2d132e5bfca4bb3df78e03ab1c4d67d3"
+        },
+        {
+          "name": "api",
+          "command": "npm run test:api",
+          "exitCode": 0,
+          "durationMs": 2181,
+          "logSha256": "fd0daf66f2ecd985721d76c5a1ca941b9433c9ab08306f60b29dfd6d5aeb2da2"
+        },
+        {
+          "name": "server",
+          "command": "npm run test:server",
+          "exitCode": 0,
+          "durationMs": 3385,
+          "logSha256": "835a1d1c03e7d4f4b525368906d2912c1b6374c9436bbd14f475bfdf61736f0e"
+        },
+        {
+          "name": "optimization",
+          "command": "npm run test:optimization",
+          "exitCode": 0,
+          "durationMs": 1684,
+          "logSha256": "955e4fa6e3fcdbd227c380c7acde1aef5216c5d53737a983f3d3785c12476d83"
+        },
+        {
+          "name": "hardening",
+          "command": "npm run test:hardening",
+          "exitCode": 0,
+          "durationMs": 5184,
+          "logSha256": "e655b8550ae4492784270cafd72780336c5f7938094cf6b3699c25232cb3f52b"
+        },
+        {
+          "name": "deployment",
+          "command": "npm run test:deployment",
+          "exitCode": 0,
+          "durationMs": 119,
+          "logSha256": "ec0a25b31daf810c7af0f11732732b64ff559a7cc616900acaf899fa8cae59f9"
+        },
+        {
+          "name": "http-concurrency",
+          "command": "npm run test:r2:http-concurrency",
+          "exitCode": 0,
+          "durationMs": 989,
+          "logSha256": "399736e1ee9e7b8ed8f063d26054a2d4418f012be7db00e575f06def041caeff"
+        },
+        {
+          "name": "repository-concurrency",
+          "command": "npm run test:r2:repository-concurrency -- --iterations 100",
+          "exitCode": 0,
+          "durationMs": 13883,
+          "logSha256": "f29f90b528bcf7970e054f0e980094c82f3647eb3c69033bb45dc64bb863a8c9"
+        },
+        {
+          "name": "queue-removal",
+          "command": "npm run test:r2:queue-removal",
+          "exitCode": 0,
+          "durationMs": 167,
+          "logSha256": "bf3404fcab2189e4732d53b3ecb4d7d54d6ba52d44e9f1382a53ca231f40834f"
+        },
+        {
+          "name": "golden",
+          "command": "npm run test:golden",
+          "exitCode": 0,
+          "durationMs": 5634,
+          "logSha256": "e73a8167b22a2ac9bffeed102a0db6c64f9c82a1965b3b5a06a91d6a0ce69a5b"
+        },
+        {
+          "name": "domain-closeout",
+          "command": "npm run test:r2:domain-closeout",
+          "exitCode": 0,
+          "durationMs": 570,
+          "logSha256": "1fcb6471d3afe4684c88b962796b50e84eeccafaea12f6a30bf88dae61e11b69"
+        },
+        {
+          "name": "snapshot",
+          "command": "npm run check:snapshot-usage -- --expect-clean",
+          "exitCode": 0,
+          "durationMs": 165,
+          "logSha256": "4f7b58eac0ba5e554edc066bdee59e5e62b8b3775c2366f5507150cd7b810235"
+        },
+        {
+          "name": "build",
+          "command": "npm run build",
+          "exitCode": 0,
+          "durationMs": 10987,
+          "logSha256": "4b7144e4dcef2b698d5c38e0e03073d744b9f05a5b87be3201b739e90fd0ef0d"
+        },
+        {
+          "name": "docs-validate",
+          "command": "npm run docs:validate",
+          "exitCode": 0,
+          "durationMs": 315,
+          "logSha256": "3d3508257ade3f984cc2dad4fd9b8bfdced28cd939e160791507b9f3c0f79f1a"
+        },
+        {
+          "name": "docs-build",
+          "command": "npm run docs:build",
+          "exitCode": 0,
+          "durationMs": 1298,
+          "logSha256": "482be853cdd53191aa9c76b447f3796cceb50b2669c4a63474f91e4bce760a79"
+        },
+        {
+          "name": "e2e",
+          "command": "npm run test:e2e",
+          "exitCode": 0,
+          "durationMs": 222802,
+          "logSha256": "d38ca3df206a5c98441dcbdf62bcec64e7813aa33c40f0398ac0e6ad5a1e5d12"
+        }
+      ],
+      "assertions": {
+        "auditVulnerabilities": 0,
+        "optimizationPassed": 9,
+        "hardeningPassed": 74,
+        "hardeningFailed": 0,
+        "normalSnapshotMutationCandidates": 0,
+        "documentationPages": 25
+      },
+      "repositoryConcurrency": {
+        "gate": "repository-concurrency",
+        "node": "v22.16.0",
+        "iterations": 100,
+        "passed": 100,
+        "failed": 0,
+        "durationMs": 13678,
+        "scenarios": [
+          "simultaneous-open",
+          "same-task-exactly-once",
+          "different-task-writes",
+          "concurrent-snapshot-reads",
+          "foreign-key-and-quick-check",
+          "worker-exit-before-cleanup"
+        ]
+      },
+      "browser": {
+        "passed": 46,
+        "failed": 0,
+        "desktop": 28,
+        "mobileEmulation": 18,
+        "layoutCombinations": 10,
+        "retries": 0,
+        "version": "Chrome for Testing 153.0.8010.12",
+        "reportedDuration": "3.7m",
+        "environment": "built frontend and real Node backend with temporary synthetic SQLite"
+      }
     },
     {
-      "name": "check-functions",
-      "command": "npm run check:functions",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 196
-    },
-    {
-      "name": "api",
-      "command": "npm run test:api",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 2454
-    },
-    {
-      "name": "server",
-      "command": "npm run test:server",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 3621
-    },
-    {
-      "name": "optimization",
-      "command": "npm run test:optimization",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 1732
-    },
-    {
-      "name": "hardening",
-      "command": "npm run test:hardening",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 2916
-    },
-    {
-      "name": "deployment",
-      "command": "npm run test:deployment",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 385
-    },
-    {
-      "name": "http-concurrency",
-      "command": "npm run test:r2:http-concurrency",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 711
-    },
-    {
-      "name": "repository-concurrency",
-      "command": "npm run test:r2:repository-concurrency",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 225
-    },
-    {
-      "name": "queue-removal",
-      "command": "npm run test:r2:queue-removal",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 128
-    },
-    {
-      "name": "golden",
-      "command": "npm run test:golden",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 5970
-    },
-    {
-      "name": "domain-closeout",
-      "command": "npm run test:r2:domain-closeout",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 634
-    },
-    {
-      "name": "snapshot-usage",
-      "command": "npm run check:snapshot-usage -- --expect-clean",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 216
-    },
-    {
-      "name": "build",
-      "command": "npm run build",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 15019
-    },
-    {
-      "name": "docs-validate",
-      "command": "npm run docs:validate",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 341
-    },
-    {
-      "name": "docs-build",
-      "command": "npm run docs:build",
-      "exitCode": 0,
-      "signal": null,
-      "durationMs": 3125
+      "node": "v22.23.5",
+      "npm": "10.9.9",
+      "gatesPassed": 18,
+      "gatesFailed": 0,
+      "phaseWindows": [
+        {
+          "phase": "install",
+          "startedAt": "2026-12-04T03:39:06.506381+00:00",
+          "completedAt": "2026-12-04T03:39:22.943232+00:00"
+        },
+        {
+          "phase": "backend",
+          "startedAt": "2026-12-04T03:37:18.740518+00:00",
+          "completedAt": "2026-12-04T03:38:02.116651+00:00"
+        },
+        {
+          "phase": "build",
+          "startedAt": "2026-12-04T03:43:18.705226+00:00",
+          "completedAt": "2026-12-04T03:43:33.335402+00:00"
+        },
+        {
+          "phase": "browser",
+          "startedAt": "2026-12-04T03:39:23.250616+00:00",
+          "completedAt": "2026-12-04T03:42:59.901974+00:00"
+        }
+      ],
+      "checks": [
+        {
+          "name": "install",
+          "command": "npm ci",
+          "exitCode": 0,
+          "durationMs": 16436,
+          "logSha256": "2d3afaf92acd8bc60c9db6bf82e5db56e6fa88e197ef44340b987eb9439ecc2e"
+        },
+        {
+          "name": "audit",
+          "command": "npm audit",
+          "exitCode": 0,
+          "durationMs": 6502,
+          "logSha256": "3803942918c9f70f17f3868ec670f61db9d1cd5df3f0c68472b52dde553576d0"
+        },
+        {
+          "name": "functions",
+          "command": "npm run check:functions",
+          "exitCode": 0,
+          "durationMs": 167,
+          "logSha256": "26148df1227883cc7d798a1e13e7767d5f453e2d2202d96037bdaded2a43ba06"
+        },
+        {
+          "name": "api",
+          "command": "npm run test:api",
+          "exitCode": 0,
+          "durationMs": 1931,
+          "logSha256": "207ebddb5d4ebe27e6bcc3a4e49dd58b8ff7d0122e6b6a8aa1c0590bf0c466c8"
+        },
+        {
+          "name": "server",
+          "command": "npm run test:server",
+          "exitCode": 0,
+          "durationMs": 3282,
+          "logSha256": "07505e6c3a381dedf5814241a943c7b4f895779dcc5a19ebf9695012ea5f9460"
+        },
+        {
+          "name": "optimization",
+          "command": "npm run test:optimization",
+          "exitCode": 0,
+          "durationMs": 1179,
+          "logSha256": "fdb919c31adf8f2527bf27cacdc4dad712ea5661969140806a4184d84324e00c"
+        },
+        {
+          "name": "hardening",
+          "command": "npm run test:hardening",
+          "exitCode": 0,
+          "durationMs": 5766,
+          "logSha256": "f5fabbb332ecf927a73df7bc5aef03c8170da97cbd638adc34c49e983920be5e"
+        },
+        {
+          "name": "deployment",
+          "command": "npm run test:deployment",
+          "exitCode": 0,
+          "durationMs": 165,
+          "logSha256": "eb5094f5f777e8028429729223f536e6e3d3b5b2350a3c3c79bdc7f58288e252"
+        },
+        {
+          "name": "http-concurrency",
+          "command": "npm run test:r2:http-concurrency",
+          "exitCode": 0,
+          "durationMs": 718,
+          "logSha256": "53b1ca55b4a1bcd79a085629197b479bd824d5390aa0486c9ab385db80eeae8f"
+        },
+        {
+          "name": "repository-concurrency",
+          "command": "npm run test:r2:repository-concurrency -- --iterations 100",
+          "exitCode": 0,
+          "durationMs": 17571,
+          "logSha256": "8d82cbe0d5376106234fcace0bc1913a966719578397391e7ad9dada73e7a272"
+        },
+        {
+          "name": "queue-removal",
+          "command": "npm run test:r2:queue-removal",
+          "exitCode": 0,
+          "durationMs": 215,
+          "logSha256": "f39b597753d57461fadfcfa4255b548a4446e65d581266146edd25eede89eea9"
+        },
+        {
+          "name": "golden",
+          "command": "npm run test:golden",
+          "exitCode": 0,
+          "durationMs": 5146,
+          "logSha256": "2d49f585be05f5360dd707ac64319d2569f4e80156052f3d481a88863d1b553f"
+        },
+        {
+          "name": "domain-closeout",
+          "command": "npm run test:r2:domain-closeout",
+          "exitCode": 0,
+          "durationMs": 515,
+          "logSha256": "5f990abd8d6c4859a80c8d5d9ffa58fd0a05be4ae57baf9141bfc51177e5120f"
+        },
+        {
+          "name": "snapshot",
+          "command": "npm run check:snapshot-usage -- --expect-clean",
+          "exitCode": 0,
+          "durationMs": 215,
+          "logSha256": "313c5537647eddef50a8de5fd1bc59e5191a261457889acc1832ed73bd2ceb8b"
+        },
+        {
+          "name": "build",
+          "command": "npm run build",
+          "exitCode": 0,
+          "durationMs": 12220,
+          "logSha256": "b156ee64d863ccbbe7b4195aabe6bbda568292bde84c422f26d4479c49f55bf3"
+        },
+        {
+          "name": "docs-validate",
+          "command": "npm run docs:validate",
+          "exitCode": 0,
+          "durationMs": 315,
+          "logSha256": "eb6f2b20e7ec591f5baabc0e3c0497d68fe2bd64dedfe9a3b7fc1dd5ac227d52"
+        },
+        {
+          "name": "docs-build",
+          "command": "npm run docs:build",
+          "exitCode": 0,
+          "durationMs": 2094,
+          "logSha256": "a9f1450f38e21636cb3ad79047124f0ef61250924c7d241324df07c55685b7a0"
+        },
+        {
+          "name": "e2e",
+          "command": "npm run test:e2e",
+          "exitCode": 0,
+          "durationMs": 216651,
+          "logSha256": "62e131b7a7a47fe00864bf2056b1cc73f88bf2bccc0f958b1ae520a6c8089e52"
+        }
+      ],
+      "assertions": {
+        "auditVulnerabilities": 0,
+        "optimizationPassed": 9,
+        "hardeningPassed": 74,
+        "hardeningFailed": 0,
+        "normalSnapshotMutationCandidates": 0,
+        "documentationPages": 25
+      },
+      "repositoryConcurrency": {
+        "gate": "repository-concurrency",
+        "node": "v22.23.5",
+        "iterations": 100,
+        "passed": 100,
+        "failed": 0,
+        "durationMs": 17381,
+        "scenarios": [
+          "simultaneous-open",
+          "same-task-exactly-once",
+          "different-task-writes",
+          "concurrent-snapshot-reads",
+          "foreign-key-and-quick-check",
+          "worker-exit-before-cleanup"
+        ]
+      },
+      "browser": {
+        "passed": 46,
+        "failed": 0,
+        "desktop": 28,
+        "mobileEmulation": 18,
+        "layoutCombinations": 10,
+        "retries": 0,
+        "version": "Chrome for Testing 153.0.8010.12",
+        "reportedDuration": "3.6m",
+        "environment": "built frontend and real Node backend with temporary synthetic SQLite"
+      }
     }
   ],
-  "assertions": {
-    "auditVulnerabilities": 0,
-    "optimizationPassed": 9,
-    "hardeningPassed": 38,
-    "normalSnapshotMutationCandidates": 0,
-    "documentationPages": 25
+  "specializedEvidence": {
+    "sqlite": "v1.6-sqlite-concurrency.json",
+    "migrationAndRecovery": "v1.6-recovery-validation.json",
+    "performance": "v1.6-performance.json",
+    "frontend": "v1.6-frontend-validation.md"
   },
-  "browser": {
-    "command": "npm run test:e2e",
-    "exitCode": 0,
-    "passed": 18,
-    "failed": 0,
-    "desktop": 9,
-    "mobileEmulation": 9,
-    "version": "Chrome for Testing 153.0.8010.12",
-    "reportedDuration": "1.1m",
-    "environment": "built frontend and native backend with temporary synthetic SQLite"
+  "remoteCI": {
+    "requiredChecks": [
+      "validate",
+      "browser"
+    ],
+    "matrix": [
+      "22.16.0",
+      "22"
+    ],
+    "exactHeadEvidenceLocation": "PR #12 body and Checks tab; final SHA and run URL are recorded there after push and verification",
+    "requirement": "Both runtime jobs must succeed for each stable aggregate check; older green commits are not accepted as current evidence"
   },
-  "remoteCI": "Must pass validate and browser for the current pull request head",
+  "repositoryState": {
+    "schema": 5,
+    "requiredApprovalsInProposal": 0,
+    "liveRulesApplied": false,
+    "mainMerged": false,
+    "releaseTagged": false,
+    "deployed": false,
+    "edgeCompatibilityRuntimeModified": false,
+    "lockfileModified": false
+  },
   "notExecuted": [
-    "production deployment",
-    "production data migration or restore",
-    "real server nginx -t",
-    "physical mobile devices",
+    "production deployment or data access",
+    "production migration or recovery",
+    "target-server nginx -t, TLS or proxy-chain verification",
+    "physical mobile devices, Safari or Firefox",
+    "opening the HTML .xls file in Excel or LibreOffice",
+    "long-duration load or memory-growth test",
     "main ruleset application"
-  ]
+  ],
+  "previousPhase": {
+    "scope": "Historical 2026-12-03 validation; retained for traceability, not the current release result",
+    "record": {
+      "recordedAt": "2026-12-03",
+      "timezone": "Asia/Shanghai",
+      "baseline": "fac544ab988c765d44b799e6b4ae43e7fa005a6c",
+      "implementationCommit": "ffcff67cb674232b4a52659ed29aa72a232c321a",
+      "implementationTree": "ddefce81c927054663540d85d1b38dfdc536f0f3",
+      "runtime": {
+        "node": "v22.16.0",
+        "npm": "11.19.1"
+      },
+      "installation": {
+        "command": "npm ci",
+        "exitCode": 0
+      },
+      "checksStartedAt": "2026-12-03T11:33:00.068Z",
+      "checksCompletedAt": "2026-12-03T11:33:44.544Z",
+      "checks": [
+        {
+          "name": "audit",
+          "command": "npm audit",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 6783
+        },
+        {
+          "name": "check-functions",
+          "command": "npm run check:functions",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 196
+        },
+        {
+          "name": "api",
+          "command": "npm run test:api",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 2454
+        },
+        {
+          "name": "server",
+          "command": "npm run test:server",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 3621
+        },
+        {
+          "name": "optimization",
+          "command": "npm run test:optimization",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 1732
+        },
+        {
+          "name": "hardening",
+          "command": "npm run test:hardening",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 2916
+        },
+        {
+          "name": "deployment",
+          "command": "npm run test:deployment",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 385
+        },
+        {
+          "name": "http-concurrency",
+          "command": "npm run test:r2:http-concurrency",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 711
+        },
+        {
+          "name": "repository-concurrency",
+          "command": "npm run test:r2:repository-concurrency",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 225
+        },
+        {
+          "name": "queue-removal",
+          "command": "npm run test:r2:queue-removal",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 128
+        },
+        {
+          "name": "golden",
+          "command": "npm run test:golden",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 5970
+        },
+        {
+          "name": "domain-closeout",
+          "command": "npm run test:r2:domain-closeout",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 634
+        },
+        {
+          "name": "snapshot-usage",
+          "command": "npm run check:snapshot-usage -- --expect-clean",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 216
+        },
+        {
+          "name": "build",
+          "command": "npm run build",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 15019
+        },
+        {
+          "name": "docs-validate",
+          "command": "npm run docs:validate",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 341
+        },
+        {
+          "name": "docs-build",
+          "command": "npm run docs:build",
+          "exitCode": 0,
+          "signal": null,
+          "durationMs": 3125
+        }
+      ],
+      "assertions": {
+        "auditVulnerabilities": 0,
+        "optimizationPassed": 9,
+        "hardeningPassed": 38,
+        "normalSnapshotMutationCandidates": 0,
+        "documentationPages": 25
+      },
+      "browser": {
+        "command": "npm run test:e2e",
+        "exitCode": 0,
+        "passed": 18,
+        "failed": 0,
+        "desktop": 9,
+        "mobileEmulation": 9,
+        "version": "Chrome for Testing 153.0.8010.12",
+        "reportedDuration": "1.1m",
+        "environment": "built frontend and native backend with temporary synthetic SQLite"
+      },
+      "remoteCI": "Must pass validate and browser for the current pull request head",
+      "notExecuted": [
+        "production deployment",
+        "production data migration or restore",
+        "real server nginx -t",
+        "physical mobile devices",
+        "main ruleset application"
+      ]
+    }
+  }
 }

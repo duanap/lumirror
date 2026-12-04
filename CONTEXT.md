@@ -57,7 +57,7 @@ Whether a score dimension adds to or subtracts from the weighted total.
 _Avoid_: Calculation type, positive/negative score
 
 **Timed Invite**:
-A single-use entry link whose five-minute lifetime starts only after an explicit browser-bound claim; merely opening the page does not consume it.
+A single-use entry link whose configured lifetime (five minutes by default) starts only after an explicit browser-bound claim; merely opening the page does not consume it. Claim recovery in the original tab never extends its deadline.
 _Avoid_: Temporary code, expiring activity
 
 **Timed Invite Progress**:
@@ -71,6 +71,9 @@ _Avoid_: Deletion, end status
 **Score Trend Point**:
 A frozen published average for one evaluation target in one activity after the minimum sample threshold is met. Incompatible rule signatures must not form a continuous comparable series. Team trend points use only team-target activities and never average employee-target scores.
 _Avoid_: Team average
+
+**Scoring Version**:
+The arithmetic contract bound into an activity's rule signature. New activities use integer weighted numerators before rounding. Historical activities without an explicit version keep their original floating-point arithmetic and signature; their scores are never silently recalculated.
 
 
 **Result Publication**:

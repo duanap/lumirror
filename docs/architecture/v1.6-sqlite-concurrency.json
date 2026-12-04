@@ -1,0 +1,78 @@
+{
+  "recordedOn": "2026-12-04",
+  "baselineCommit": "fe9cc5707ca023f7616b8e4f152a253bc8a2ad0e",
+  "failureCi": "https://github.com/duanap/lumirror/actions/runs/47132070918",
+  "preFixReproduction": {
+    "node": "24.22.3",
+    "result": "failed as expected",
+    "location": "server/storage/sqlite.mjs:65",
+    "sqliteError": 5,
+    "scenario": "read-only probe while independent worker holds a 300 ms exclusive lock"
+  },
+  "validation": [
+    {
+      "node": "22.16.0",
+      "specializedRegressions": {
+        "tests": 13,
+        "passed": 13,
+        "failed": 0,
+        "durationMs": 2364.405637
+      },
+      "repositoryConcurrency": {
+        "gate": "repository-concurrency",
+        "node": "v22.16.0",
+        "iterations": 100,
+        "passed": 100,
+        "failed": 0,
+        "durationMs": 14972,
+        "scenarios": [
+          "simultaneous-open",
+          "same-task-exactly-once",
+          "different-task-writes",
+          "concurrent-snapshot-reads",
+          "foreign-key-and-quick-check",
+          "worker-exit-before-cleanup"
+        ]
+      }
+    },
+    {
+      "node": "22.23.5",
+      "specializedRegressions": {
+        "tests": 13,
+        "passed": 13,
+        "failed": 0,
+        "durationMs": 2727.160525
+      },
+      "repositoryConcurrency": {
+        "gate": "repository-concurrency",
+        "node": "v22.23.5",
+        "iterations": 100,
+        "passed": 100,
+        "failed": 0,
+        "durationMs": 18273,
+        "scenarios": [
+          "simultaneous-open",
+          "same-task-exactly-once",
+          "different-task-writes",
+          "concurrent-snapshot-reads",
+          "foreign-key-and-quick-check",
+          "worker-exit-before-cleanup"
+        ]
+      }
+    }
+  ],
+  "productionDataUsed": false,
+  "architectureChanged": false,
+  "notes": [
+    "Stress jobs ran concurrently in a shared environment; durations are not performance benchmarks.",
+    "Final exact-commit full CI is recorded in the release readiness report."
+  ],
+  "malformedMetadataReproduction": {
+    "node": "22.23.5",
+    "beforeFix": {
+      "unknownSchemaVersion": "accepted and database bytes changed",
+      "negativeUserVersion": "accepted, rewritten to 5 and database bytes changed"
+    },
+    "afterFix": "six malformed metadata cases rejected read-only by core storage, repository storage and exported guard; bytes and directory unchanged"
+  }
+}

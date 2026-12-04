@@ -21,6 +21,8 @@
 
 支持成员评价及团队整体评价，二者独立；成员目标可来自指定团队、部门或自定义列表。活动可配置 1–12 个评分维度、整数范围、加减方向、权重和取整方式。默认三项等权平均；首条评分后规则冻结。提交携带规则签名，过期表单必须重新加载。
 
+新建活动在汇总整数加权分子后统一舍入，前端预览与后端提交使用同一计算源码，避免加权半分边界的浮点误差。历史活动保留原计算版本、签名与已有分数；计算版本不同的活动会分开比较趋势。
+
 前端保持 Vue 3、TypeScript、Element Plus 与原有深浅色风格，兼容窄屏。提交响应丢失时先核对任务，避免重复评分。不同评分口径的历史点不会被连接成可比趋势。
 
 ## 架构与边界
@@ -50,7 +52,7 @@
 
 ## 本地开发
 
-要求 Node.js **22.16 或更新的受支持版本**；建议使用 Node 22 LTS。
+要求 Node.js **22.16 或更新的受支持版本**；生产建议使用 Node 22 LTS 的最新安全小版本。22.16.0 是兼容性测试下限。
 
 ```bash
 npm ci
@@ -74,7 +76,7 @@ npm run test:optimization
 npm run test:hardening
 npm run test:deployment
 npm run test:r2:http-concurrency
-npm run test:r2:repository-concurrency
+npm run test:r2:repository-concurrency -- --iterations 100
 npm run test:r2:queue-removal
 npm run test:golden
 npm run test:r2:domain-closeout
@@ -88,4 +90,11 @@ npm run test:e2e
 
 浏览器测试使用隔离的合成 SQLite 数据，覆盖桌面 Chromium 与移动设备模拟；不访问生产。测试不改写服务响应，也不替换过期 Cookie。文档构建工具已列入开发依赖及锁文件。
 
-发布应使用完整通过当前提交检查的精确 SHA。仓库不自动部署，服务器操作由项目所有者执行。请阅读 [变更说明](./CHANGELOG.md)、[修复验收表](./docs/architecture/v1.6-remediation-checklist.md)；旧 [EdgeOne 文档](./EDGEONE_DEPLOYMENT.md) 仅用于兼容参考。
+CI 分别在 Node 22.16.0 和当前 Node 22 上运行验证与浏览器测试；两个版本全部成功后才通过稳定的 `validate`、`browser` 汇总门禁。额外的合成灾备演练和容量基准可重复运行：
+
+```bash
+npm run test:recovery -- --profile medium --output /absolute/path/recovery.json
+npm run test:performance -- --samples 40 --output /absolute/path/performance.json --enforce-targets
+```
+
+发布应使用完整通过当前提交检查的精确 SHA。仓库不自动部署，服务器操作由项目所有者执行。请阅读 [发布前验收](./docs/architecture/v1.6-release-readiness.md)、[变更说明](./CHANGELOG.md)、[修复验收表](./docs/architecture/v1.6-remediation-checklist.md)；旧 [EdgeOne 文档](./EDGEONE_DEPLOYMENT.md) 仅用于兼容参考。

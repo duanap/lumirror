@@ -1,0 +1,1021 @@
+{
+  "baseline": "fe9cc5707ca023f7616b8e4f152a253bc8a2ad0e",
+  "reports": [
+    {
+      "generatedAt": "2026-12-04T03:32:06.643Z",
+      "node": "v22.16.0",
+      "sqlite": "3.49.1",
+      "platform": "linux 6.18.64 x64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "logicalCpuCount": 9,
+      "availableParallelism": 9,
+      "totalMemoryMiB": 9967.23,
+      "method": "Separate disposable child process per size; real loopback HTTP, WAL/FULL; serial and 5 concurrent requests; 3 warmups excluded per mode; synthetic uniform 3-dimension data. Not a production capacity estimate.",
+      "datasets": [
+        {
+          "size": "small",
+          "initial": {
+            "departments": 5,
+            "teams": 10,
+            "employees": 100,
+            "activities": 10,
+            "scores": 1000,
+            "targets": 5
+          },
+          "scoringVersion": "integer-weight-v1",
+          "actualTrendPoints": 9,
+          "fixtureImportValidated": false,
+          "samplesPerMode": 40,
+          "warmupsPerMode": 3,
+          "seedMs": 137.08,
+          "elapsedMs": 1850.31,
+          "results": {
+            "activities": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.17,
+                "p95Ms": 4.38,
+                "maxMs": 6.98
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 9.57,
+                "p95Ms": 15.44,
+                "maxMs": 16.09
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "employees": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.48,
+                "p95Ms": 1.71,
+                "maxMs": 7.68
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 12.05,
+                "p95Ms": 39.6,
+                "maxMs": 62.71
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "invitations": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.71,
+                "p95Ms": 3.02,
+                "maxMs": 7.73
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 7.13,
+                "p95Ms": 18.55,
+                "maxMs": 19.41
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "dashboard": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.89,
+                "p95Ms": 2.2,
+                "maxMs": 5.11
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 8.1,
+                "p95Ms": 12.02,
+                "maxMs": 12.3
+              },
+              "targetP95Ms": 800,
+              "withinTarget": true
+            },
+            "results": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.38,
+                "p95Ms": 1.65,
+                "maxMs": 5.48
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 6.83,
+                "p95Ms": 11.47,
+                "maxMs": 11.99
+              },
+              "targetP95Ms": 1000,
+              "withinTarget": true
+            },
+            "trends": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.32,
+                "p95Ms": 1.66,
+                "maxMs": 4.11
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 5.24,
+                "p95Ms": 6.28,
+                "maxMs": 8.93
+              },
+              "targetP95Ms": 1500,
+              "withinTarget": true
+            },
+            "submit": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.64,
+                "p95Ms": 2.08,
+                "maxMs": 5.59
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 7,
+                "p95Ms": 13.54,
+                "maxMs": 13.83
+              },
+              "targetP95Ms": 500,
+              "withinTarget": true
+            }
+          },
+          "dataChecks": {
+            "initialScores": 1000,
+            "successfulSubmissions": 86,
+            "finalScores": 1086,
+            "duplicateScores": 0,
+            "unexpectedErrors": 0,
+            "snapshotReads": 0,
+            "snapshotMutations": 0,
+            "foreignKeyErrors": 0,
+            "quickCheck": "ok"
+          },
+          "resources": {
+            "databaseAndWalMiB": 6.81,
+            "rssAfterSeedMiB": 72.63,
+            "rssAfterRequestsMiB": 136.26,
+            "peakRssMiB": 136.26,
+            "eventLoopDelayP95Ms": 15.38,
+            "eventLoopDelayMaxMs": 34.31
+          },
+          "queryPlans": {
+            "scoreOrder": [
+              "SEARCH scores USING COVERING INDEX idx_scores_order"
+            ],
+            "taskProgress": [
+              "SEARCH evaluation_tasks USING COVERING INDEX idx_tasks_verification_status (verification_code_id=?)"
+            ],
+            "publication": [
+              "SEARCH published_results USING INDEX idx_published_results_rank (evaluation_id=?)"
+            ],
+            "scoreAggregate": [
+              "SEARCH scores USING COVERING INDEX idx_scores_evaluation_target (evaluation_id=?)"
+            ]
+          }
+        },
+        {
+          "size": "medium",
+          "initial": {
+            "departments": 20,
+            "teams": 60,
+            "employees": 500,
+            "activities": 50,
+            "scores": 20000,
+            "targets": 5
+          },
+          "scoringVersion": "integer-weight-v1",
+          "actualTrendPoints": 49,
+          "fixtureImportValidated": false,
+          "samplesPerMode": 40,
+          "warmupsPerMode": 3,
+          "seedMs": 816.22,
+          "elapsedMs": 3389.31,
+          "results": {
+            "activities": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 4.84,
+                "p95Ms": 6.58,
+                "maxMs": 8.08
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 25.47,
+                "p95Ms": 35.62,
+                "maxMs": 42.79
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "employees": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.17,
+                "p95Ms": 2.5,
+                "maxMs": 5.15
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 9.76,
+                "p95Ms": 12.87,
+                "maxMs": 13.13
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "invitations": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.88,
+                "p95Ms": 2.47,
+                "maxMs": 4.91
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 8.22,
+                "p95Ms": 10.24,
+                "maxMs": 10.7
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "dashboard": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 7.16,
+                "p95Ms": 10.84,
+                "maxMs": 13.24
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 33.02,
+                "p95Ms": 36.54,
+                "maxMs": 36.87
+              },
+              "targetP95Ms": 800,
+              "withinTarget": true
+            },
+            "results": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.05,
+                "p95Ms": 2.48,
+                "maxMs": 3.9
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 9.69,
+                "p95Ms": 14.01,
+                "maxMs": 14.45
+              },
+              "targetP95Ms": 1000,
+              "withinTarget": true
+            },
+            "trends": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.4,
+                "p95Ms": 3.52,
+                "maxMs": 3.67
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 10.62,
+                "p95Ms": 12.25,
+                "maxMs": 12.67
+              },
+              "targetP95Ms": 1500,
+              "withinTarget": true
+            },
+            "submit": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.57,
+                "p95Ms": 2.12,
+                "maxMs": 2.15
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 6.38,
+                "p95Ms": 11.71,
+                "maxMs": 11.88
+              },
+              "targetP95Ms": 500,
+              "withinTarget": true
+            }
+          },
+          "dataChecks": {
+            "initialScores": 20000,
+            "successfulSubmissions": 86,
+            "finalScores": 20086,
+            "duplicateScores": 0,
+            "unexpectedErrors": 0,
+            "snapshotReads": 0,
+            "snapshotMutations": 0,
+            "foreignKeyErrors": 0,
+            "quickCheck": "ok"
+          },
+          "resources": {
+            "databaseAndWalMiB": 76.31,
+            "rssAfterSeedMiB": 78.47,
+            "rssAfterRequestsMiB": 135.14,
+            "peakRssMiB": 135.14,
+            "eventLoopDelayP95Ms": 32.77,
+            "eventLoopDelayMaxMs": 36.96
+          },
+          "queryPlans": {
+            "scoreOrder": [
+              "SEARCH scores USING COVERING INDEX idx_scores_order"
+            ],
+            "taskProgress": [
+              "SEARCH evaluation_tasks USING COVERING INDEX idx_tasks_verification_status (verification_code_id=?)"
+            ],
+            "publication": [
+              "SEARCH published_results USING INDEX idx_published_results_rank (evaluation_id=?)"
+            ],
+            "scoreAggregate": [
+              "SEARCH scores USING COVERING INDEX idx_scores_evaluation_target (evaluation_id=?)"
+            ]
+          }
+        },
+        {
+          "size": "large",
+          "initial": {
+            "departments": 50,
+            "teams": 150,
+            "employees": 2000,
+            "activities": 200,
+            "scores": 100000,
+            "targets": 10
+          },
+          "scoringVersion": "integer-weight-v1",
+          "actualTrendPoints": 199,
+          "fixtureImportValidated": false,
+          "samplesPerMode": 40,
+          "warmupsPerMode": 3,
+          "seedMs": 4385.55,
+          "elapsedMs": 11455.12,
+          "results": {
+            "activities": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 7.46,
+                "p95Ms": 8.74,
+                "maxMs": 10.37
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 27.21,
+                "p95Ms": 35.6,
+                "maxMs": 38.44
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "employees": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 3.39,
+                "p95Ms": 3.75,
+                "maxMs": 6.08
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 17.01,
+                "p95Ms": 22.58,
+                "maxMs": 23.29
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "invitations": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.51,
+                "p95Ms": 2.92,
+                "maxMs": 4.81
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 10.76,
+                "p95Ms": 13.58,
+                "maxMs": 14.13
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "dashboard": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 32.27,
+                "p95Ms": 44.42,
+                "maxMs": 48.27
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 171.21,
+                "p95Ms": 222.37,
+                "maxMs": 226.79
+              },
+              "targetP95Ms": 800,
+              "withinTarget": true
+            },
+            "results": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 7.89,
+                "p95Ms": 9.91,
+                "maxMs": 10.56
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 39.46,
+                "p95Ms": 44.34,
+                "maxMs": 44.75
+              },
+              "targetP95Ms": 1000,
+              "withinTarget": true
+            },
+            "trends": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 14.06,
+                "p95Ms": 22.41,
+                "maxMs": 25
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 81.13,
+                "p95Ms": 93.34,
+                "maxMs": 94.57
+              },
+              "targetP95Ms": 1500,
+              "withinTarget": true
+            },
+            "submit": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.59,
+                "p95Ms": 2.15,
+                "maxMs": 3.15
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 7.82,
+                "p95Ms": 12.99,
+                "maxMs": 13.21
+              },
+              "targetP95Ms": 500,
+              "withinTarget": true
+            }
+          },
+          "dataChecks": {
+            "initialScores": 100000,
+            "successfulSubmissions": 86,
+            "finalScores": 100086,
+            "duplicateScores": 0,
+            "unexpectedErrors": 0,
+            "snapshotReads": 0,
+            "snapshotMutations": 0,
+            "foreignKeyErrors": 0,
+            "quickCheck": "ok"
+          },
+          "resources": {
+            "databaseAndWalMiB": 360.32,
+            "rssAfterSeedMiB": 110.39,
+            "rssAfterRequestsMiB": 139.86,
+            "peakRssMiB": 140.88,
+            "eventLoopDelayP95Ms": 82.12,
+            "eventLoopDelayMaxMs": 216.14
+          },
+          "queryPlans": {
+            "scoreOrder": [
+              "SEARCH scores USING COVERING INDEX idx_scores_order"
+            ],
+            "taskProgress": [
+              "SEARCH evaluation_tasks USING COVERING INDEX idx_tasks_verification_status (verification_code_id=?)"
+            ],
+            "publication": [
+              "SEARCH published_results USING INDEX idx_published_results_rank (evaluation_id=?)"
+            ],
+            "scoreAggregate": [
+              "SEARCH scores USING COVERING INDEX idx_scores_evaluation_target (evaluation_id=?)"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "generatedAt": "2026-12-04T03:32:23.805Z",
+      "node": "v22.23.5",
+      "sqlite": "3.54.1",
+      "platform": "linux 6.18.64 x64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "logicalCpuCount": 9,
+      "availableParallelism": 9,
+      "totalMemoryMiB": 9967.23,
+      "method": "Separate disposable child process per size; real loopback HTTP, WAL/FULL; serial and 5 concurrent requests; 3 warmups excluded per mode; synthetic uniform 3-dimension data. Not a production capacity estimate.",
+      "datasets": [
+        {
+          "size": "small",
+          "initial": {
+            "departments": 5,
+            "teams": 10,
+            "employees": 100,
+            "activities": 10,
+            "scores": 1000,
+            "targets": 5
+          },
+          "scoringVersion": "integer-weight-v1",
+          "actualTrendPoints": 9,
+          "fixtureImportValidated": false,
+          "samplesPerMode": 40,
+          "warmupsPerMode": 3,
+          "seedMs": 92.01,
+          "elapsedMs": 1629.04,
+          "results": {
+            "activities": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.57,
+                "p95Ms": 3.47,
+                "maxMs": 4.2
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 9.28,
+                "p95Ms": 11.83,
+                "maxMs": 14.63
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "employees": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.46,
+                "p95Ms": 1.93,
+                "maxMs": 3.59
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 6.1,
+                "p95Ms": 7.7,
+                "maxMs": 7.94
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "invitations": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.17,
+                "p95Ms": 2.59,
+                "maxMs": 6.41
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 6.27,
+                "p95Ms": 7.85,
+                "maxMs": 8.06
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "dashboard": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.82,
+                "p95Ms": 1.94,
+                "maxMs": 4.18
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 8.97,
+                "p95Ms": 12.07,
+                "maxMs": 12.32
+              },
+              "targetP95Ms": 800,
+              "withinTarget": true
+            },
+            "results": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.35,
+                "p95Ms": 1.77,
+                "maxMs": 4.66
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 5.71,
+                "p95Ms": 8.74,
+                "maxMs": 9.12
+              },
+              "targetP95Ms": 1000,
+              "withinTarget": true
+            },
+            "trends": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.28,
+                "p95Ms": 1.79,
+                "maxMs": 4.68
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 7.3,
+                "p95Ms": 8.6,
+                "maxMs": 12.65
+              },
+              "targetP95Ms": 1500,
+              "withinTarget": true
+            },
+            "submit": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.56,
+                "p95Ms": 1.76,
+                "maxMs": 5.4
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 7.29,
+                "p95Ms": 13.67,
+                "maxMs": 13.8
+              },
+              "targetP95Ms": 500,
+              "withinTarget": true
+            }
+          },
+          "dataChecks": {
+            "initialScores": 1000,
+            "successfulSubmissions": 86,
+            "finalScores": 1086,
+            "duplicateScores": 0,
+            "unexpectedErrors": 0,
+            "snapshotReads": 0,
+            "snapshotMutations": 0,
+            "foreignKeyErrors": 0,
+            "quickCheck": "ok"
+          },
+          "resources": {
+            "databaseAndWalMiB": 6.84,
+            "rssAfterSeedMiB": 74.74,
+            "rssAfterRequestsMiB": 125.6,
+            "peakRssMiB": 125.6,
+            "eventLoopDelayP95Ms": 14.98,
+            "eventLoopDelayMaxMs": 16.79
+          },
+          "queryPlans": {
+            "scoreOrder": [
+              "SEARCH scores USING COVERING INDEX idx_scores_order"
+            ],
+            "taskProgress": [
+              "SEARCH evaluation_tasks USING COVERING INDEX idx_tasks_verification_status (verification_code_id=?)"
+            ],
+            "publication": [
+              "SEARCH published_results USING INDEX idx_published_results_rank (evaluation_id=?)"
+            ],
+            "scoreAggregate": [
+              "SEARCH scores USING COVERING INDEX idx_scores_evaluation_target (evaluation_id=?)"
+            ]
+          }
+        },
+        {
+          "size": "medium",
+          "initial": {
+            "departments": 20,
+            "teams": 60,
+            "employees": 500,
+            "activities": 50,
+            "scores": 20000,
+            "targets": 5
+          },
+          "scoringVersion": "integer-weight-v1",
+          "actualTrendPoints": 49,
+          "fixtureImportValidated": false,
+          "samplesPerMode": 40,
+          "warmupsPerMode": 3,
+          "seedMs": 891.11,
+          "elapsedMs": 3865.44,
+          "results": {
+            "activities": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 5.86,
+                "p95Ms": 8.5,
+                "maxMs": 9.74
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 24.02,
+                "p95Ms": 30.71,
+                "maxMs": 31.45
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "employees": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.84,
+                "p95Ms": 2.19,
+                "maxMs": 5.96
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 10.11,
+                "p95Ms": 19,
+                "maxMs": 19.54
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "invitations": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.62,
+                "p95Ms": 4.99,
+                "maxMs": 15.04
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 8.98,
+                "p95Ms": 52.17,
+                "maxMs": 52.98
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "dashboard": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 11.65,
+                "p95Ms": 13.01,
+                "maxMs": 15.47
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 42.27,
+                "p95Ms": 63.03,
+                "maxMs": 63.62
+              },
+              "targetP95Ms": 800,
+              "withinTarget": true
+            },
+            "results": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.08,
+                "p95Ms": 5.52,
+                "maxMs": 11.42
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 12.05,
+                "p95Ms": 14.79,
+                "maxMs": 15.9
+              },
+              "targetP95Ms": 1000,
+              "withinTarget": true
+            },
+            "trends": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.47,
+                "p95Ms": 3.73,
+                "maxMs": 5.31
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 10.82,
+                "p95Ms": 12.08,
+                "maxMs": 13.82
+              },
+              "targetP95Ms": 1500,
+              "withinTarget": true
+            },
+            "submit": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.17,
+                "p95Ms": 2.62,
+                "maxMs": 4.76
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 7.1,
+                "p95Ms": 9.97,
+                "maxMs": 12.53
+              },
+              "targetP95Ms": 500,
+              "withinTarget": true
+            }
+          },
+          "dataChecks": {
+            "initialScores": 20000,
+            "successfulSubmissions": 86,
+            "finalScores": 20086,
+            "duplicateScores": 0,
+            "unexpectedErrors": 0,
+            "snapshotReads": 0,
+            "snapshotMutations": 0,
+            "foreignKeyErrors": 0,
+            "quickCheck": "ok"
+          },
+          "resources": {
+            "databaseAndWalMiB": 77.16,
+            "rssAfterSeedMiB": 81.72,
+            "rssAfterRequestsMiB": 141.62,
+            "peakRssMiB": 141.62,
+            "eventLoopDelayP95Ms": 29.59,
+            "eventLoopDelayMaxMs": 64.32
+          },
+          "queryPlans": {
+            "scoreOrder": [
+              "SEARCH scores USING COVERING INDEX idx_scores_order"
+            ],
+            "taskProgress": [
+              "SEARCH evaluation_tasks USING COVERING INDEX idx_tasks_verification_status (verification_code_id=?)"
+            ],
+            "publication": [
+              "SEARCH published_results USING INDEX idx_published_results_rank (evaluation_id=?)"
+            ],
+            "scoreAggregate": [
+              "SEARCH scores USING COVERING INDEX idx_scores_evaluation_target (evaluation_id=?)"
+            ]
+          }
+        },
+        {
+          "size": "large",
+          "initial": {
+            "departments": 50,
+            "teams": 150,
+            "employees": 2000,
+            "activities": 200,
+            "scores": 100000,
+            "targets": 10
+          },
+          "scoringVersion": "integer-weight-v1",
+          "actualTrendPoints": 199,
+          "fixtureImportValidated": false,
+          "samplesPerMode": 40,
+          "warmupsPerMode": 3,
+          "seedMs": 4573.37,
+          "elapsedMs": 11025.04,
+          "results": {
+            "activities": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 5.49,
+                "p95Ms": 6.13,
+                "maxMs": 9.2
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 26.7,
+                "p95Ms": 38.65,
+                "maxMs": 40.11
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "employees": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 3.2,
+                "p95Ms": 4.7,
+                "maxMs": 6.68
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 14.96,
+                "p95Ms": 15.97,
+                "maxMs": 19.04
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "invitations": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 2.47,
+                "p95Ms": 2.93,
+                "maxMs": 5.47
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 10.9,
+                "p95Ms": 16.13,
+                "maxMs": 16.58
+              },
+              "targetP95Ms": 300,
+              "withinTarget": true
+            },
+            "dashboard": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 29.55,
+                "p95Ms": 43.64,
+                "maxMs": 72.85
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 143.63,
+                "p95Ms": 146.82,
+                "maxMs": 147.54
+              },
+              "targetP95Ms": 800,
+              "withinTarget": true
+            },
+            "results": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 6.79,
+                "p95Ms": 26.8,
+                "maxMs": 61.05
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 32.54,
+                "p95Ms": 34.35,
+                "maxMs": 35.69
+              },
+              "targetP95Ms": 1000,
+              "withinTarget": true
+            },
+            "trends": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 12.09,
+                "p95Ms": 17.59,
+                "maxMs": 19.87
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 60.47,
+                "p95Ms": 80.26,
+                "maxMs": 81.03
+              },
+              "targetP95Ms": 1500,
+              "withinTarget": true
+            },
+            "submit": {
+              "serial": {
+                "count": 40,
+                "p50Ms": 1.54,
+                "p95Ms": 1.87,
+                "maxMs": 2.29
+              },
+              "concurrency5": {
+                "count": 40,
+                "p50Ms": 6.73,
+                "p95Ms": 7.02,
+                "maxMs": 11.99
+              },
+              "targetP95Ms": 500,
+              "withinTarget": true
+            }
+          },
+          "dataChecks": {
+            "initialScores": 100000,
+            "successfulSubmissions": 86,
+            "finalScores": 100086,
+            "duplicateScores": 0,
+            "unexpectedErrors": 0,
+            "snapshotReads": 0,
+            "snapshotMutations": 0,
+            "foreignKeyErrors": 0,
+            "quickCheck": "ok"
+          },
+          "resources": {
+            "databaseAndWalMiB": 364.59,
+            "rssAfterSeedMiB": 115.75,
+            "rssAfterRequestsMiB": 155.08,
+            "peakRssMiB": 155.08,
+            "eventLoopDelayP95Ms": 61.28,
+            "eventLoopDelayMaxMs": 147.46
+          },
+          "queryPlans": {
+            "scoreOrder": [
+              "SEARCH scores USING COVERING INDEX idx_scores_order"
+            ],
+            "taskProgress": [
+              "SEARCH evaluation_tasks USING COVERING INDEX idx_tasks_verification_status (verification_code_id=?)"
+            ],
+            "publication": [
+              "SEARCH published_results USING INDEX idx_published_results_rank (evaluation_id=?)"
+            ],
+            "scoreAggregate": [
+              "SEARCH scores USING COVERING INDEX idx_scores_evaluation_target (evaluation_id=?)"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
