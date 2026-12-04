@@ -1,34 +1,34 @@
-import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
-import { RelationalSqliteStorage as BaseStorage } from '../../../scripts/sqlite-storage.mjs'
+import { RelationalSqliteStorage as BaseStorage } from '../../storage/sqlite.mjs'
+import { openSqliteConnection, inspectSchema, assertSchemaVersion } from '../../storage/connection.mjs'
 
-export const SCHEMA_VERSION = 4
+export { SCHEMA_VERSION } from '../../storage/migrations/005-privacy.mjs'
+import { SCHEMA_VERSION } from '../../storage/migrations/005-privacy.mjs'
 
 // Inspect an existing file read-only before WAL setup, migrations, chmod or other writes.
-export function assertSupportedSchema(databaseFile) {
+export function assertSupportedSchema(databaseFile, options = {}) {
   if (databaseFile === ':memory:' || !existsSync(databaseFile)) return
-  const database = new DatabaseSync(databaseFile,{readOnly:true})
+  const database = openSqliteConnection(databaseFile,{...options,readOnly:true})
   try {
-    const version = Number(database.prepare('PRAGMA user_version').get().user_version || 0)
-    const stateTable = database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_state'").get()
-    const state = stateTable ? database.prepare('SELECT schema_version,domain_version FROM app_state WHERE singleton=1').get() : null
-    if (version > SCHEMA_VERSION || Number(state?.schema_version || 0) > SCHEMA_VERSION || Number(state?.domain_version || 0) > SCHEMA_VERSION) {
-      throw new Error(`Database was created by a newer application; this application supports schema ${SCHEMA_VERSION}. No migration was attempted.`)
-    }
+    assertSchemaVersion(inspectSchema(database),SCHEMA_VERSION)
   } finally { database.close() }
 }
 
+const QUERY_INDEXES = {
+  idx_scores_target_evaluation:'scores(target_type,target_id,evaluation_id)',
+  idx_scores_order:'scores(list_order)',idx_logs_order:'audit_logs(list_order)',
+  idx_users_normalized_username:'users(lower(username))',
+  idx_tasks_evaluation_order:'evaluation_tasks(evaluation_id,list_order)'
+}
+
 export class RelationalSqliteStorage extends BaseStorage {
-  constructor(databaseFile) {
-    assertSupportedSchema(databaseFile)
-    super(databaseFile)
-    this.database.exec(`
-      CREATE INDEX IF NOT EXISTS idx_scores_target_evaluation ON scores(target_type,target_id,evaluation_id);
-      CREATE INDEX IF NOT EXISTS idx_scores_order ON scores(list_order);
-      CREATE INDEX IF NOT EXISTS idx_logs_order ON audit_logs(list_order);
-      CREATE INDEX IF NOT EXISTS idx_users_normalized_username ON users(lower(username));
-      CREATE INDEX IF NOT EXISTS idx_tasks_evaluation_order ON evaluation_tasks(evaluation_id,list_order);
-    `)
+  constructor(databaseFile, options = {}) {
+    super(databaseFile,options)
+    try {
+      const existing = new Set(this.database.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map((row) => row.name))
+      const missing = Object.entries(QUERY_INDEXES).filter(([name]) => !existing.has(name))
+      if (missing.length) this.database.exec(missing.map(([name,target]) => `CREATE INDEX IF NOT EXISTS ${name} ON ${target};`).join('\n'))
+    } catch (error) {this.database.close();throw error}
   }
 
   readiness() {

@@ -55,8 +55,10 @@ export class SqliteEmployeeRepository {
     }
     const from = `FROM employees e JOIN departments d ON d.id=e.department_id JOIN teams t ON t.id=e.team_id WHERE ${clauses.join(' AND ')}`
     const total = Number(this.database.prepare(`SELECT COUNT(*) AS value ${from}`).get(...params).value)
-    const paged = filters.limit !== undefined && filters.limit !== null && filters.limit !== ''
-    const limit = paged ? Math.min(200,Math.max(1,Math.trunc(Number(filters.limit) || 50))) : null
+    // Only internal option queries may explicitly request the full scoped list.
+    // HTTP handlers expose limit/offset, never this flag.
+    const paged = filters.all !== true
+    const limit = paged ? Math.min(200,Math.max(1,Math.trunc(Number(filters.limit) || 20))) : null
     const offset = Math.max(0,Math.trunc(Number(filters.offset) || 0))
     const rows = this.database.prepare(`SELECT e.*,d.name AS department_name,t.name AS team_name ${from} ORDER BY e.list_order,e.id${paged ? ' LIMIT ? OFFSET ?' : ''}`).all(...params,...(paged ? [limit,offset] : []))
     const tags = this.tagsForMany(rows.map((row) => row.id))

@@ -86,7 +86,12 @@ async function loadMe() {
 }
 async function logout(callServer = true) {
   if (callServer) {
-    try { await api.post('/admin/logout') } catch {}
+    try { await api.post('/admin/logout') } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        ElMessage.error('无法确认会话已退出，请检查网络后重试')
+        return
+      }
+    }
   }
   clearAuth()
   await router.replace('/admin/login')
@@ -95,7 +100,7 @@ function closeMobile() { mobileOpen.value = false }
 function changeTheme(command:string) { setAdminThemeMode(command as AdminThemeMode) }
 async function changeInitialPassword() {
   if (!passwordForm.currentPassword) return ElMessage.warning('请输入当前密码')
-  if (passwordForm.newPassword.length < 8) return ElMessage.warning('新密码至少 8 位')
+  if (passwordForm.newPassword.length < 12) return ElMessage.warning('新密码至少 12 位')
   if (passwordForm.newPassword !== passwordForm.confirmPassword) return ElMessage.warning('两次输入的新密码不一致')
   changingPassword.value = true
   try {
@@ -161,7 +166,7 @@ onMounted(loadMe)
       <p class="password-tip">为保护账号安全，请设置新密码。修改成功后将自动进入后台首页。</p>
       <el-form label-position="top" @submit.prevent="changeInitialPassword">
         <el-form-item label="当前密码"><el-input v-model="passwordForm.currentPassword" type="password" show-password autocomplete="current-password"/></el-form-item>
-        <el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password autocomplete="new-password" placeholder="至少 8 位"/></el-form-item>
+        <el-form-item label="新密码"><el-input v-model="passwordForm.newPassword" type="password" show-password autocomplete="new-password" placeholder="至少 12 位"/></el-form-item>
         <el-form-item label="确认新密码"><el-input v-model="passwordForm.confirmPassword" type="password" show-password autocomplete="new-password"/></el-form-item>
       </el-form>
       <template #footer><el-button type="primary" :loading="changingPassword" @click="changeInitialPassword">修改密码并进入后台</el-button></template>

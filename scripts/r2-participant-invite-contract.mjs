@@ -8,6 +8,7 @@ import { SqliteTaskRepository } from '../server/repositories/sqlite/task-reposit
 
 const dataDir = await mkdtemp(path.join(tmpdir(),'lumirror-r2-participant-'))
 const storage = new RelationalSqliteStorage(path.join(dataDir,'participant.sqlite'))
+storage.credentialSecret = 'synthetic-participant-contract-credential-key-32bytes'
 const nowText = '2026-09-07T00:00:00.000Z'
 
 const session = {userId:'team_leader_test',username:'team_leader_test',role:'team_leader',teamId:'team_a',departmentId:'dep_a',employeeId:''}
@@ -52,7 +53,7 @@ try {
     'team leader must not bind another team member to an invite'
   )
 
-  assert.equal(storage.database.prepare('SELECT schema_version FROM app_state WHERE singleton=1').get().schema_version,4)
+  assert.equal(storage.database.prepare('SELECT schema_version FROM app_state WHERE singleton=1').get().schema_version,5)
   assert.equal(storage.database.prepare('PRAGMA foreign_key_check').all().length,0)
   assert.equal(storage.database.prepare('PRAGMA quick_check').get().quick_check,'ok')
   console.log('R2 participant invite contract passed: team scope and evaluation_participants stay consistent')

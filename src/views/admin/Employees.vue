@@ -5,10 +5,12 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPage from '../../components/AdminPage.vue'
 import ColumnSettings from '../../components/ColumnSettings.vue'
 import EmployeeAvatar from '../../components/EmployeeAvatar.vue'
+import TablePagination from '../../components/TablePagination.vue'
 import { api, unwrap } from '../../lib/api'
 import { AVATAR_PRESETS, avatarPresetById } from '../../lib/avatars'
 import { runBatchAction } from '../../lib/batch'
 import { useColumnSettings } from '../../lib/columns'
+import { useServerPagination } from '../../lib/pagination'
 import type { Employee, MemberTag } from '../../types'
 
 const rows = ref<Employee[]>([])
@@ -25,6 +27,8 @@ const savingTag = ref(false)
 const filters = reactive({ q:'', departmentId:'', teamId:'', status:'' })
 const form = reactive<Employee>({id:'',name:'',gender:'male',departmentId:'',teamId:'',position:'',status:'active',avatar:'',tagIds:[]})
 const options = ref<any>({departments:[],teams:[],tags:[]})
+const pagination = useServerPagination()
+const { page, pageSize, total } = pagination
 
 const filterTeams = computed(() => filters.departmentId
   ? options.value.teams.filter((x:any) => x.departmentId === filters.departmentId)
@@ -48,25 +52,23 @@ const columns = useColumnSettings('lumirror.admin.employees.columns', employeeCo
 const visibleColumns = columns.selected
 const selectableColumns = columns.selectable
 
-function queryString() {
-  const params = new URLSearchParams()
-  Object.entries(filters).forEach(([key,value]) => { if (value) params.set(key,value) })
-  return params.toString() ? `?${params}` : ''
-}
 async function load() {
   loading.value = true
   try {
-    const result = unwrap<any>(await api.get(`/admin/employees${queryString()}`))
+    const result = unwrap<any>(await api.get(`/admin/employees?${pagination.query(filters)}`))
     rows.value = result.items
+    pagination.accept(result)
+    selectedRows.value = []
     options.value = result.options
     canWrite.value = result.canWrite
     canManageTags.value = Boolean(result.canManageTags)
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '加载失败') }
   finally { loading.value = false }
 }
+function applyFilters() { pagination.reset(); void load() }
 function resetFilters() {
   Object.assign(filters,{q:'',departmentId:'',teamId:'',status:''})
-  load()
+  applyFilters()
 }
 function add() {
   const firstTeam = options.value.teams[0]
@@ -190,7 +192,7 @@ onMounted(load)
   <AdminPage title="成员管理" description="按部门和团队筛选成员，维护参与评价的人员、岗位与状态">
     <template #actions><el-button v-if="canManageTags" @click="openTagManagement">标签管理</el-button><el-button v-if="canWrite" type="primary" :icon="Plus" @click="add">新增成员</el-button></template>
     <div class="filter-panel panel">
-      <el-input v-model="filters.q" :prefix-icon="Search" clearable placeholder="姓名、岗位、团队、部门" @keyup.enter="load"/>
+      <el-input v-model="filters.q" :prefix-icon="Search" clearable placeholder="姓名、岗位、团队、部门" @keyup.enter="applyFilters"/>
       <el-select v-model="filters.departmentId" clearable placeholder="全部部门">
         <el-option v-for="x in options.departments" :key="x.id" :label="x.name" :value="x.id"/>
       </el-select>
@@ -198,12 +200,12 @@ onMounted(load)
         <el-option v-for="x in filterTeams" :key="x.id" :label="x.name" :value="x.id"/>
       </el-select>
       <el-select v-model="filters.status" clearable placeholder="全部状态"><el-option label="启用" value="active"/><el-option label="停用" value="inactive"/></el-select>
-      <el-button type="primary" @click="load">查询</el-button>
+      <el-button type="primary" @click="applyFilters">查询</el-button>
       <el-button :icon="Refresh" @click="resetFilters">重置</el-button>
       <ColumnSettings v-model="visibleColumns" :options="selectableColumns" @reset="columns.reset"/>
     </div>
     <div v-if="canWrite && selectedCount" class="batch-bar panel">
-      <span>已选择 <b>{{ selectedCount }}</b> 项</span>
+      <span>本页已选择 <b>{{ selectedCount }}</b> 项</span>
       <el-button size="small" @click="batchStatus('active')">批量启用</el-button>
       <el-button size="small" @click="batchStatus('inactive')">批量停用</el-button>
       <el-button size="small" type="danger" @click="batchRemove">批量删除</el-button>
@@ -221,6 +223,7 @@ onMounted(load)
         <el-table-column v-if="canWrite" label="操作" width="150" fixed="right"><template #default="{row}"><el-button link type="primary" @click="edit(row)">编辑</el-button><el-button link type="danger" @click="remove(row)">删除</el-button></template></el-table-column>
       </el-table>
     </div>
+    <TablePagination v-model:page="page" v-model:page-size="pageSize" :total="total" @change="load"/>
 
     <el-dialog v-model="dialog" :title="form.id?'编辑成员':'新增成员'" width="min(620px,94vw)" :close-on-click-modal="false">
       <el-form label-position="top">

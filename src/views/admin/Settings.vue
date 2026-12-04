@@ -3,6 +3,8 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AdminPage from '../../components/AdminPage.vue'
+import SessionSettings from '../../components/SessionSettings.vue'
+import LoadError from '../../components/LoadError.vue'
 import { api, unwrap } from '../../lib/api'
 import { storeUser } from '../../lib/auth'
 import type { BackendUser } from '../../types'
@@ -10,14 +12,23 @@ import type { BackendUser } from '../../types'
 const router = useRouter()
 const form = reactive({ systemName:'和光镜鉴', publicSessionMinutes:120, logRetentionDays:90 })
 const canEdit = ref(false)
+const loading = ref(false)
+const loadError = ref('')
 const password = reactive({ currentPassword:'',newPassword:'',confirmPassword:'' })
 const deployment = ref<any>(null)
 
 async function load() {
-  const data = unwrap<any>(await api.get('/admin/settings'))
-  Object.assign(form,data)
-  canEdit.value = Boolean(data.canEdit)
-  if (canEdit.value) await loadDeploymentCheck()
+  loading.value = true
+  loadError.value = ''
+  try {
+    const data = unwrap<any>(await api.get('/admin/settings'))
+    Object.assign(form,data)
+    canEdit.value = Boolean(data.canEdit)
+    if (canEdit.value) await loadDeploymentCheck()
+  } catch (error) {
+    canEdit.value = false
+    loadError.value = error instanceof Error ? error.message : '基础设置加载失败'
+  } finally { loading.value = false }
 }
 async function loadDeploymentCheck() {
   try { deployment.value = unwrap<any>(await api.get('/admin/deployment-check')) }
@@ -30,7 +41,7 @@ async function save() {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '保存失败') }
 }
 async function changePassword() {
-  if (password.newPassword.length < 8) return ElMessage.warning('新密码至少 8 位')
+  if (password.newPassword.length < 12) return ElMessage.warning('新密码至少 12 位')
   if (password.newPassword !== password.confirmPassword) return ElMessage.warning('两次输入的新密码不一致')
   try {
     await api.post('/admin/change-password',password)
@@ -46,6 +57,7 @@ onMounted(load)
 
 <template>
   <AdminPage title="基础与安全设置" description="管理员维护系统参数；所有后台账号都可以修改自己的登录密码。">
+    <LoadError :message="loadError" :loading="loading" @retry="load"/>
     <div class="setting-grid">
       <section class="panel settings">
         <h3>基础设置</h3>
@@ -59,7 +71,7 @@ onMounted(load)
       </section>
       <section class="panel settings">
         <h3>修改登录密码</h3>
-        <el-alert title="密码至少 8 位，不要与其他系统共用；首次使用默认账号后请立即修改。" type="warning" :closable="false" class="alert"/>
+        <el-alert title="密码至少 12 位，不要与其他系统共用；首次使用默认账号后请立即修改。" type="warning" :closable="false" class="alert"/>
         <el-form label-position="top">
           <el-form-item label="当前密码"><el-input v-model="password.currentPassword" type="password" show-password autocomplete="current-password"/></el-form-item>
           <el-form-item label="新密码"><el-input v-model="password.newPassword" type="password" show-password autocomplete="new-password"/></el-form-item>
@@ -67,6 +79,7 @@ onMounted(load)
           <el-button type="primary" @click="changePassword">修改密码</el-button>
         </el-form>
       </section>
+      <SessionSettings/>
       <section v-if="canEdit && deployment" class="panel settings full">
         <div class="section-head">
           <h3>部署检查</h3>

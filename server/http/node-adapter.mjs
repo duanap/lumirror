@@ -1,3 +1,9 @@
+import { createWriteStream } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
+import path from 'node:path'
+import { resolveAdminActor } from '../security/tokens.mjs'
+import { assertOrigin } from './responses.mjs'
+import { MAX_UPLOAD_BYTES } from '../storage/backup.mjs'
 import { randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
 import { handleNodeDirectRoute } from '../node-direct-routes.mjs'
@@ -25,6 +31,8 @@ function readBody(req) {
   if (length > MAX_BODY_BYTES) return Promise.reject(new AppError('请求体过大',413,'PAYLOAD_TOO_LARGE'))
   return new Promise((resolve,reject) => {
     const chunks = []
+    const timer=setTimeout(()=>{rejected=true;chunks.length=0;reject(new AppError('请求超时',408,'REQUEST_TIMEOUT'))},15000)
+    req.once('end',()=>clearTimeout(timer));req.once('error',()=>clearTimeout(timer));req.once('aborted',()=>clearTimeout(timer))
     let size = 0
     let rejected = false
     req.on('data',(chunk) => {
@@ -38,6 +46,39 @@ function readBody(req) {
     req.once('aborted',() => reject(new AppError('Request aborted',400,'REQUEST_ABORTED')))
   })
 }
+async function readUpload(req,env,request) {
+  assertOrigin(request,env)
+  const actor=resolveAdminActor(request,env)
+  if (!actor || actor.mustChangePassword || actor.role!=='admin') throw new AppError('无权上传备份',403,'FORBIDDEN')
+  if (request.headers.get('x-lumirror-request')!=='fetch') throw new AppError('缺少后台安全请求头',403,'CSRF_REQUIRED')
+  env.SESSION_REPOSITORY.requireReauthentication(actor)
+  if ((env.activeUploads || 0)>=2) throw new AppError('已有上传正在处理',429,'UPLOAD_BUSY')
+  if (Number(req.headers['content-length'] || 0)>MAX_UPLOAD_BYTES) throw new AppError('请求体过大',413,'PAYLOAD_TOO_LARGE')
+  env.activeUploads=(env.activeUploads || 0)+1
+  const directory=path.join(env.MAINTENANCE_REPOSITORY.directory,'incoming')
+  const file=path.join(directory,`${randomUUID()}.json`)
+  let writer
+  try {
+    await mkdir(directory,{recursive:true,mode:0o700})
+    writer=createWriteStream(file,{flags:'wx',mode:0o600})
+    await new Promise((resolve,reject)=> {
+      let size=0,finished=false
+      const timer=setTimeout(()=>fail(new AppError('上传超时',408,'UPLOAD_TIMEOUT')),60000)
+      const fail=(error)=>{if(finished)return;finished=true;clearTimeout(timer);writer.destroy();req.resume();reject(error)}
+      writer.once('error',fail)
+      writer.once('finish',()=>{if(finished)return;finished=true;clearTimeout(timer);resolve()})
+      req.on('data',(chunk)=> {
+        if (finished) return
+        size+=chunk.length
+        if (size>MAX_UPLOAD_BYTES) {fail(new AppError('请求体过大',413,'PAYLOAD_TOO_LARGE'));return}
+        if (!writer.write(chunk)) {req.pause();writer.once('drain',()=>req.resume())}
+      })
+      req.once('end',()=>writer.end());req.once('error',fail)
+      req.once('aborted',()=>fail(new AppError('上传已中止',400,'REQUEST_ABORTED')))
+    })
+    return await readFile(file)
+  } finally {writer?.destroy();env.activeUploads--;await rm(file,{force:true})}
+}
 export function createRequestHandler(env,{dispatch = handleNodeDirectRoute,logger = console} = {}) {
   return async (req,res) => {
     const started = performance.now()
@@ -49,7 +90,9 @@ export function createRequestHandler(env,{dispatch = handleNodeDirectRoute,logge
       const loopback = ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
       const proto = loopback && env.TRUST_PROXY !== 'false' && headers.get('x-forwarded-proto') === 'https' ? 'https' : 'http'
       const host = headers.get('host') || 'localhost'
-      const body = await readBody(req)
+      const url=`${proto}://${host}${req.url || '/'}`
+      const isUpload=req.method==='POST' && new URL(url).pathname==='/api/admin/import/upload'
+      const body = isUpload ? await readUpload(req,env,new Request(url,{method:req.method,headers})) : await readBody(req)
       ctx.request = new Request(`${proto}://${host}${req.url || '/'}`,{method:req.method,headers,body})
       const result = await dispatch(ctx)
       if (!(result instanceof Response)) throw new Error('HTTP route did not return a Response')

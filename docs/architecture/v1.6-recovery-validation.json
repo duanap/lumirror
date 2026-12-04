@@ -1,0 +1,591 @@
+{
+  "date": "2026-12-04",
+  "baselineCommit": "fe9cc5707ca023f7616b8e4f152a253bc8a2ad0e",
+  "syntheticOnly": true,
+  "source": "scripts/release-data-drill.mjs",
+  "regressionSource": [
+    "scripts/tests/release-data.test.mjs",
+    "scripts/tests/release-scoring.test.mjs"
+  ],
+  "regressionsPerRuntime": 14,
+  "reports": [
+    {
+      "fixture": "synthetic-schema4-10-extra-activities-1000-scores",
+      "runtime": "v22.16.0",
+      "sqlite": "3.49.1",
+      "platform": "linux",
+      "architecture": "x64",
+      "databaseBytes": 2023424,
+      "encryptedBackupBytes": 2698115,
+      "before": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "79ab159db0881ca0fead1df079108f7ce1eb103c4824e655004eb0d08f8eadfe",
+        "scoreDigest": "b0d5437273b22130fa1cc915b69d3ddc82b9f75b97e74a8ade4b9588b857afa6",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "after": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "79ab159db0881ca0fead1df079108f7ce1eb103c4824e655004eb0d08f8eadfe",
+        "scoreDigest": "b0d5437273b22130fa1cc915b69d3ddc82b9f75b97e74a8ade4b9588b857afa6",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "recovered": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "79ab159db0881ca0fead1df079108f7ce1eb103c4824e655004eb0d08f8eadfe",
+        "scoreDigest": "b0d5437273b22130fa1cc915b69d3ddc82b9f75b97e74a8ade4b9588b857afa6",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "reupgraded": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "79ab159db0881ca0fead1df079108f7ce1eb103c4824e655004eb0d08f8eadfe",
+        "scoreDigest": "b0d5437273b22130fa1cc915b69d3ddc82b9f75b97e74a8ade4b9588b857afa6",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "steps": [
+        {
+          "command": "migrate",
+          "durationMs": 308.5,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "verify",
+          "durationMs": 206.5,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 202.2,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "restore",
+          "durationMs": 316.9,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 189.2,
+          "verified": true,
+          "schema": 5
+        }
+      ],
+      "backupCount": 4,
+      "invariants": {
+        "businessPreserved": true,
+        "scoresPreserved": true,
+        "repeatMigrationByteIdentical": true,
+        "legacyTimedRevoked": true,
+        "lockedInvitationPreserved": true,
+        "historicalUncertaintyMarked": true,
+        "plaintextArtifacts": 0
+      }
+    },
+    {
+      "fixture": "synthetic-schema4-10-extra-activities-1000-scores",
+      "runtime": "v22.23.5",
+      "sqlite": "3.54.1",
+      "platform": "linux",
+      "architecture": "x64",
+      "databaseBytes": 2048000,
+      "encryptedBackupBytes": 2730883,
+      "before": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "97f7959396af3c63ed2533585c43bb239cec66aeced28f06ebd78676f15239d1",
+        "scoreDigest": "9dd7405057326f1bd0ee36b3583e5f84d15a5824784bedf3d44271749cb3e549",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "after": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "97f7959396af3c63ed2533585c43bb239cec66aeced28f06ebd78676f15239d1",
+        "scoreDigest": "9dd7405057326f1bd0ee36b3583e5f84d15a5824784bedf3d44271749cb3e549",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "recovered": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "97f7959396af3c63ed2533585c43bb239cec66aeced28f06ebd78676f15239d1",
+        "scoreDigest": "9dd7405057326f1bd0ee36b3583e5f84d15a5824784bedf3d44271749cb3e549",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "reupgraded": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 11,
+          "evaluation_rules": 33,
+          "evaluation_targets": 45,
+          "evaluation_participants": 1,
+          "verification_codes": 251,
+          "evaluation_tasks": 1004,
+          "scores": 1000,
+          "score_values": 3000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "97f7959396af3c63ed2533585c43bb239cec66aeced28f06ebd78676f15239d1",
+        "scoreDigest": "9dd7405057326f1bd0ee36b3583e5f84d15a5824784bedf3d44271749cb3e549",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "steps": [
+        {
+          "command": "migrate",
+          "durationMs": 278.1,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "verify",
+          "durationMs": 236.3,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 277.6,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "restore",
+          "durationMs": 366.7,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 202.5,
+          "verified": true,
+          "schema": 5
+        }
+      ],
+      "backupCount": 4,
+      "invariants": {
+        "businessPreserved": true,
+        "scoresPreserved": true,
+        "repeatMigrationByteIdentical": true,
+        "legacyTimedRevoked": true,
+        "lockedInvitationPreserved": true,
+        "historicalUncertaintyMarked": true,
+        "plaintextArtifacts": 0
+      }
+    },
+    {
+      "profile": "medium",
+      "fixture": "synthetic-schema4-50-extra-activities-20000-scores",
+      "runtime": "v22.16.0",
+      "sqlite": "3.49.1",
+      "platform": "linux",
+      "architecture": "x64",
+      "databaseBytes": 33980416,
+      "encryptedBackupBytes": 45307439,
+      "before": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "937c0ee287f6e72f1dfdbf34ba17a22b0a9151130802082be112ffe48db9892e",
+        "scoreDigest": "1ae506c5f7dc0fe043f62739f8f347a11e4e40046e91197145f200784ebb6005",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "after": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "937c0ee287f6e72f1dfdbf34ba17a22b0a9151130802082be112ffe48db9892e",
+        "scoreDigest": "1ae506c5f7dc0fe043f62739f8f347a11e4e40046e91197145f200784ebb6005",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "recovered": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "937c0ee287f6e72f1dfdbf34ba17a22b0a9151130802082be112ffe48db9892e",
+        "scoreDigest": "1ae506c5f7dc0fe043f62739f8f347a11e4e40046e91197145f200784ebb6005",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "reupgraded": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "937c0ee287f6e72f1dfdbf34ba17a22b0a9151130802082be112ffe48db9892e",
+        "scoreDigest": "1ae506c5f7dc0fe043f62739f8f347a11e4e40046e91197145f200784ebb6005",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "steps": [
+        {
+          "command": "migrate",
+          "durationMs": 1472.7,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "verify",
+          "durationMs": 758.1,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 977.5,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "restore",
+          "durationMs": 1661.4,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 1304.2,
+          "verified": true,
+          "schema": 5
+        }
+      ],
+      "backupCount": 4,
+      "invariants": {
+        "businessPreserved": true,
+        "scoresPreserved": true,
+        "repeatMigrationByteIdentical": true,
+        "legacyTimedRevoked": true,
+        "lockedInvitationPreserved": true,
+        "historicalUncertaintyMarked": true,
+        "plaintextArtifacts": 0
+      }
+    },
+    {
+      "profile": "medium",
+      "fixture": "synthetic-schema4-50-extra-activities-20000-scores",
+      "runtime": "v22.23.5",
+      "sqlite": "3.54.1",
+      "platform": "linux",
+      "architecture": "x64",
+      "databaseBytes": 34402304,
+      "encryptedBackupBytes": 45869955,
+      "before": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "e3aef6714dd839fc83aa787ebd79cea0d24e9b0d45e0ed764568015bf464c62f",
+        "scoreDigest": "020ae9133c8ca201dd7ee83e18d66249bca6122bcb80dbbdfce47a68a089b431",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "after": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "e3aef6714dd839fc83aa787ebd79cea0d24e9b0d45e0ed764568015bf464c62f",
+        "scoreDigest": "020ae9133c8ca201dd7ee83e18d66249bca6122bcb80dbbdfce47a68a089b431",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "recovered": {
+        "schema": 4,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "e3aef6714dd839fc83aa787ebd79cea0d24e9b0d45e0ed764568015bf464c62f",
+        "scoreDigest": "020ae9133c8ca201dd7ee83e18d66249bca6122bcb80dbbdfce47a68a089b431",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "reupgraded": {
+        "schema": 5,
+        "counts": {
+          "departments": 2,
+          "teams": 2,
+          "employees": 5,
+          "review_periods": 1,
+          "evaluation_activities": 51,
+          "evaluation_rules": 153,
+          "evaluation_targets": 205,
+          "evaluation_participants": 1,
+          "verification_codes": 5001,
+          "evaluation_tasks": 20004,
+          "scores": 20000,
+          "score_values": 60000,
+          "timed_invites": 1,
+          "users": 1
+        },
+        "businessDigest": "e3aef6714dd839fc83aa787ebd79cea0d24e9b0d45e0ed764568015bf464c62f",
+        "scoreDigest": "020ae9133c8ca201dd7ee83e18d66249bca6122bcb80dbbdfce47a68a089b431",
+        "verification": "ok",
+        "foreignKeyViolations": 0
+      },
+      "steps": [
+        {
+          "command": "migrate",
+          "durationMs": 1290,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "verify",
+          "durationMs": 671.9,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 768.9,
+          "verified": true,
+          "schema": 5
+        },
+        {
+          "command": "restore",
+          "durationMs": 1638.2,
+          "verified": true,
+          "schema": 4
+        },
+        {
+          "command": "migrate",
+          "durationMs": 1319.2,
+          "verified": true,
+          "schema": 5
+        }
+      ],
+      "backupCount": 4,
+      "invariants": {
+        "businessPreserved": true,
+        "scoresPreserved": true,
+        "repeatMigrationByteIdentical": true,
+        "legacyTimedRevoked": true,
+        "lockedInvitationPreserved": true,
+        "historicalUncertaintyMarked": true,
+        "plaintextArtifacts": 0
+      }
+    }
+  ],
+  "additionalFailureCases": [
+    "migration-version-trigger-abort-rolls-back-all-new-tables-and-existing-payloads",
+    "unowned-pid-recovery-file-and-sidecars-preserved-on-early-failure"
+  ]
+}

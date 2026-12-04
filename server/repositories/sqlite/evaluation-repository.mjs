@@ -1,6 +1,13 @@
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { SqliteScoreRepository } from './score-repository.mjs'
 import { appendAuditRecord } from './audit-repository.mjs'
+import { transaction, touch } from './common.mjs'
+import { getActivityPhase, hasPublication, canArchive, assertDateRange, assertWithinPeriod } from '../../domain/evaluation/lifecycle.mjs'
+import { prepareScoreRules } from '../../domain/score-rules.mjs'
+import { rulesSignature } from '../../domain/evaluation/rules-signature.mjs'
+import { ROUNDING_MODES, CURRENT_SCORING_VERSION } from '../../../shared/scoring.mjs'
+import { verificationCredentials, credentialDigest } from '../../security/credentials.mjs'
+import { createHash } from 'node:crypto'
 
 const json = (value) => JSON.stringify(value ?? null)
 const parseJson = (value) => value === null || value === undefined || value === '' ? {} : JSON.parse(value)
@@ -17,6 +24,7 @@ const DEFAULT_RULES = [
 export class SqliteEvaluationRepository {
   constructor(storage) {
     if (!storage?.database) throw new Error('SqliteEvaluationRepository requires relational storage')
+    this.storage = storage
     this.database = storage.database
     this.scoreRepository = new SqliteScoreRepository(storage)
   }
@@ -49,68 +57,71 @@ export class SqliteEvaluationRepository {
   }
 
   activityStatus(evaluation) {
-    if (evaluation.status === 'disabled' || evaluation.status === 'archived') return evaluation.status
-    const nowMs = Date.now()
-    const start = new Date(String(evaluation.startTime || '')).getTime()
-    const end = new Date(String(evaluation.endTime || '')).getTime()
-    if (Number.isFinite(start) && nowMs < start) return 'upcoming'
-    if (Number.isFinite(end) && nowMs > end) return 'ended'
-    return 'active'
+    return getActivityPhase(evaluation)
   }
 
   update(evaluationId, input, session) {
-    const row = this.database.prepare('SELECT * FROM evaluation_activities WHERE id = ?').get(evaluationId)
-    if (!this.canAccess(row,session) || !this.canWrite(row,session)) throw appError('评价活动不存在或无权编辑',404,'NOT_FOUND')
-    const previous = parseJson(row.payload_json)
-    const requestedStatus = input.status
-    if (row.status === 'archived' && !(requestedStatus === 'active' && Object.keys(input).every((key) => key === 'status'))) throw appError('已归档活动为只读状态，只能恢复归档',409,'EVALUATION_ARCHIVED')
-    if (requestedStatus === 'archived' && Object.keys(input).some((key) => key !== 'status')) throw appError('归档活动时不能同时修改其他字段')
-    if (requestedStatus !== undefined && !['active','disabled','archived'].includes(requestedStatus)) throw appError('活动状态无效')
-    const nextStart = input.startTime ?? row.start_time
-    const nextEnd = input.endTime ?? row.end_time
-    if (new Date(nextStart).getTime() >= new Date(nextEnd).getTime()) throw appError('开始时间和结束时间无效')
-    if (input.startTime !== undefined || input.endTime !== undefined) {
-      const period = this.database.prepare('SELECT start_time, end_time FROM review_periods WHERE id = ?').get(row.period_id)
-      if (!period || new Date(nextStart).getTime() < new Date(period.start_time).getTime() || new Date(nextEnd).getTime() > new Date(period.end_time).getTime()) throw appError('评价活动时间必须处于所属周期时间范围内')
-    }
-    const previousStatus = row.status
-    if (requestedStatus === 'archived' && previousStatus !== 'archived' && this.activityStatus({...previous,startTime:row.start_time,endTime:row.end_time,status:row.status}) !== 'ended') throw appError('只有已经结束的评价活动可以归档',409,'EVALUATION_NOT_ENDED')
-    if (previousStatus === 'archived' && requestedStatus !== 'active') throw appError('已归档活动只能先恢复归档',409,'EVALUATION_ARCHIVED')
-    const nextStatus = requestedStatus ?? row.status
-    const next = {...previous,name:input.name !== undefined ? String(input.name).trim() || previous.name : row.name,status:nextStatus,startTime:nextStart,endTime:nextEnd,updatedAt:now()}
-    this.database.exec('BEGIN IMMEDIATE')
-    try {
+    transaction(this.database,() => {
+      const row = this.database.prepare('SELECT * FROM evaluation_activities WHERE id = ?').get(evaluationId)
+      if (!this.canAccess(row,session) || !this.canWrite(row,session)) throw appError('评价活动不存在或无权编辑',404,'NOT_FOUND')
+      const previous = {...parseJson(row.payload_json),status:row.status,startTime:row.start_time,endTime:row.end_time}
+      const requestedStatus = input.status
+      const statusOnly = Object.keys(input).every((key) => key === 'status')
+      if (requestedStatus !== undefined && !['active','disabled','archived'].includes(requestedStatus)) throw appError('活动状态无效；终止活动需使用终止操作')
+      if (requestedStatus === 'archived' && !statusOnly) throw appError('归档活动时不能同时修改其他字段')
+      if (hasPublication(previous) && !(requestedStatus === 'archived' && statusOnly)) throw appError('已发布的历史结果已冻结，只能归档或撤回展示',409,'EVALUATION_PUBLISHED')
+      if ((row.status === 'terminated' || previous.terminatedAt) && !(requestedStatus === 'archived' && statusOnly)) throw appError('已终止活动不能重新开放',409,'EVALUATION_TERMINATED')
+      if (row.status === 'archived' && !(requestedStatus === 'active' && statusOnly)) throw appError('已归档活动为只读状态',409,'EVALUATION_ARCHIVED')
+      if (requestedStatus === 'archived' && !canArchive(previous)) throw appError('只有已经结束或终止的评价活动可以归档',409,'EVALUATION_NOT_ENDED')
+      if (['ended','terminated','archived'].includes(getActivityPhase(previous)) && (input.startTime !== undefined || input.endTime !== undefined)) throw appError('已经结束的活动不能调整时间或重新开放',409,'EVALUATION_CLOSED')
+      if (input.minSampleSize !== undefined && input.minSampleSize !== (previous.minSampleSize ?? 3)) throw appError('活动的匿名样本阈值已固定',409,'PRIVACY_POLICY_FROZEN')
+      const period = this.database.prepare('SELECT status,start_time,end_time FROM review_periods WHERE id=?').get(row.period_id)
+      if (!period) throw appError('评价周期不存在',409,'PERIOD_NOT_FOUND')
+      const range = assertWithinPeriod(input.startTime ?? row.start_time,input.endTime ?? row.end_time,period)
+      if (period.status === 'inactive' && requestedStatus === 'active' && Date.parse(range.endTime) > Date.now()) throw appError('所属周期已停用，不能启用活动',409,'PERIOD_INACTIVE')
+      const name = String(input.name ?? row.name).trim()
+      if (!name || name.length > 100) throw appError('评价活动名称需为 1-100 个字符')
+      const next = {...previous,name,status:requestedStatus ?? row.status,...range,updatedAt:now()}
       this.database.prepare('UPDATE evaluation_activities SET name = ?, status = ?, start_time = ?, end_time = ?, payload_json = ? WHERE id = ?')
         .run(next.name,next.status,next.startTime,next.endTime,json(next),evaluationId)
-      if (previousStatus !== nextStatus && (nextStatus === 'archived' || previousStatus === 'archived')) {
-        const action = nextStatus === 'archived' ? 'evaluation.archive' : 'evaluation.unarchive'
-        this.appendAudit(action,{evaluationId,name:next.name},session,next.updatedAt)
-      }
-      this.database.prepare('UPDATE app_state SET updated_at = ? WHERE singleton = 1').run(next.updatedAt)
-      this.database.exec('COMMIT')
-    } catch (cause) {
-      try { this.database.exec('ROLLBACK') } catch {}
-      throw cause
-    }
+      const action = next.status === 'archived' ? 'evaluation.archive' : row.status === 'archived' ? 'evaluation.unarchive' : 'evaluation.update'
+      this.appendAudit(action,{evaluationId},session,next.updatedAt)
+      touch(this.database,next.updatedAt)
+    })
     const updated = this.database.prepare('SELECT e.id, e.code, e.link_code, e.name, e.period_id, e.department_id, e.team_id, e.status, e.start_time, e.end_time, e.payload_json, e.list_order, t.name AS team_name, d.name AS department_name, p.name AS period_name FROM evaluation_activities e JOIN teams t ON t.id = e.team_id JOIN departments d ON d.id = e.department_id LEFT JOIN review_periods p ON p.id = e.period_id WHERE e.id = ?').get(evaluationId)
     const view = this.scoreRepository.evaluationView(updated)
     return {...view,status:this.activityStatus(view),lifecycleStatus:view.status}
   }
 
   delete(evaluationId, session) {
-    const row = this.database.prepare('SELECT * FROM evaluation_activities WHERE id = ?').get(evaluationId)
-    if (!this.canAccess(row,session) || !this.canWrite(row,session)) throw appError('评价活动不存在或无权删除',404,'NOT_FOUND')
-    if (row.status === 'archived') throw appError('已归档活动为只读状态，不能删除',409,'EVALUATION_ARCHIVED')
-    this.database.exec('BEGIN IMMEDIATE')
-    try {
+    return transaction(this.database,() => {
+      const row = this.database.prepare('SELECT * FROM evaluation_activities WHERE id = ?').get(evaluationId)
+      if (!this.canAccess(row,session) || !this.canWrite(row,session)) throw appError('评价活动不存在或无权删除',404,'NOT_FOUND')
+      if (this.database.prepare('SELECT 1 FROM scores WHERE evaluation_id=? LIMIT 1').get(evaluationId)) throw appError('已有评分的活动不能删除，请终止或归档',409,'EVALUATION_HAS_SCORES')
+      if (row.status === 'archived') throw appError('已归档活动为只读状态，不能删除',409,'EVALUATION_ARCHIVED')
+      if (hasPublication(parseJson(row.payload_json))) throw appError('已发布活动不能删除',409,'EVALUATION_PUBLISHED')
       this.database.prepare('DELETE FROM evaluation_activities WHERE id = ?').run(evaluationId)
-      this.database.prepare('UPDATE app_state SET updated_at = ? WHERE singleton = 1').run(now())
-      this.database.exec('COMMIT')
+      this.appendAudit('evaluation.delete',{evaluationId},session,now())
+      touch(this.database)
       return {deleted:true}
-    } catch (cause) {
-      try { this.database.exec('ROLLBACK') } catch {}
-      throw cause
-    }
+    })
+  }
+
+  terminate(evaluationId, input, session) {
+    return transaction(this.database,() => {
+      const row = this.database.prepare('SELECT * FROM evaluation_activities WHERE id=?').get(evaluationId)
+      if (!this.canAccess(row,session) || !this.canWrite(row,session)) throw appError('评价活动不存在或无权终止',404,'NOT_FOUND')
+      const previous = parseJson(row.payload_json)
+      if (hasPublication(previous) || ['terminated','archived'].includes(row.status)) throw appError('活动已关闭或发布',409,'EVALUATION_CLOSED')
+      const reason = String(input.reason || '').trim()
+      if (reason.length < 5 || reason.length > 500) throw appError('请填写 5-500 字的终止原因')
+      const terminatedAt = now()
+      const next = {...previous,status:'terminated',terminatedAt,terminationReason:reason,updatedAt:terminatedAt}
+      this.database.prepare("UPDATE evaluation_activities SET status='terminated',payload_json=? WHERE id=?").run(json(next),evaluationId)
+      this.appendAudit('evaluation.terminate',{evaluationId,reason},session,terminatedAt)
+      touch(this.database,terminatedAt)
+      return {id:evaluationId,status:'terminated',lifecycleStatus:'terminated',terminatedAt}
+    })
   }
 
   createActivity(input, session) {
@@ -118,14 +129,14 @@ export class SqliteEvaluationRepository {
     const team = this.database.prepare('SELECT id, name, department_id, status FROM teams WHERE id = ?').get(input.teamId)
     if (!team || team.status === 'inactive' || (session.role === 'team_leader' && session.teamId !== team.id)) throw appError('请选择有权限管理的有效团队')
     const name = String(input.name || '').trim()
-    const startTime = input.startTime
-    const endTime = input.endTime
-    if (!name) throw appError('评价活动名称不能为空')
-    if (!startTime || !endTime || new Date(startTime).getTime() >= new Date(endTime).getTime()) throw appError('开始时间和结束时间无效')
+    const {startTime,endTime} = assertDateRange(input.startTime,input.endTime)
+    if (!name || name.length > 100) throw appError('评价活动名称需为 1-100 个字符')
+    const minSampleSize = input.minSampleSize ?? 3
+    if (!Number.isInteger(minSampleSize) || minSampleSize < 3 || minSampleSize > 100) throw appError('匿名样本阈值需为 3-100 的整数')
 
     const visibleTeams = this.database.prepare(`
       SELECT id, department_id, name FROM teams WHERE status = 'active' AND (? = 'admin' OR (? = 'team_leader' AND id = ?) OR (? = 'leader' AND department_id = ?))
-    `).all(session.role,session.role,session.teamId,session.role,session.departmentId)
+    `).all(session.role,session.role,session.teamId || '',session.role,session.departmentId || '')
     const visibleTeamIds = new Set(visibleTeams.map((row) => row.id))
     const visibleEmployees = this.database.prepare(`
       SELECT id, name, team_id, department_id, status FROM employees WHERE status = 'active'
@@ -167,34 +178,36 @@ export class SqliteEvaluationRepository {
     let period = periodMode === 'existing' ? this.database.prepare('SELECT payload_json FROM review_periods WHERE id = ? AND status != ?').get(input.periodId,'inactive') : null
     if (periodMode === 'existing' && !period) throw appError('请选择有效的评价周期')
     period = period ? parseJson(period.payload_json) : null
-    if (period && new Date(period.endTime).getTime() < Date.now()) throw appError('所选评价周期已结束，请选择其他周期')
-    if (period && (new Date(startTime).getTime() < new Date(period.startTime).getTime() || new Date(endTime).getTime() > new Date(period.endTime).getTime())) throw appError('评价活动时间必须处于所选评价周期时间范围内')
+    if (period && new Date(period.endTime).getTime() <= Date.now()) throw appError('所选评价周期已结束，请选择其他周期')
+    if (period) assertWithinPeriod(startTime,endTime,period)
     const createdAt = now()
     if (!period) period = {id:randomId('period'),name:String(input.periodName || '').trim() || `${name}周期`,startTime,endTime,status:'active',anonymous:true,allowRepeat:false,allowModify:false,createdAt,updatedAt:createdAt}
 
-    const rawRules = Array.isArray(input.rules) && input.rules.length ? input.rules : DEFAULT_RULES
-    if (!Array.isArray(rawRules) || rawRules.length < 1 || rawRules.length > 12) throw appError('评分维度数量必须为 1-12 个')
-    const rules = rawRules.map((rule,index) => ({id:String(rule.id || `dimension_${index + 1}`).trim(),name:String(rule.name || '').trim(),min:Number(rule.min),max:Number(rule.max),weight:Number(rule.weight),operation:rule.operation === 'subtract' ? 'subtract' : 'add',enabled:Boolean(rule.enabled)}))
-    if (new Set(rules.map((rule) => rule.id)).size !== rules.length || rules.some((rule) => !/^[A-Za-z0-9_-]{1,48}$/.test(rule.id))) throw appError('评分维度标识无效或重复')
-    if (rules.some((rule) => !rule.name || rule.name.length > 30)) throw appError('评分维度名称不能为空且不能超过 30 个字符')
-    if (rules.some((rule) => !Number.isInteger(rule.min) || !Number.isInteger(rule.max) || rule.min < 0 || rule.max > 99 || rule.min >= rule.max)) throw appError('评分范围必须是 0-99 内递增的整数')
-    if (rules.some((rule) => !Number.isInteger(rule.weight) || rule.weight < 0 || rule.weight > 100)) throw appError('计入比例必须为 0-100 的整数')
-    const enabledRules = rules.filter((rule) => rule.enabled)
-    const equalAverage = enabledRules.length > 0 && enabledRules.every((rule) => rule.operation === 'add' && rule.weight === 100)
-    const netWeight = enabledRules.reduce((sum,rule) => sum + (rule.operation === 'subtract' ? -1 : 1) * rule.weight,0)
-    if (!enabledRules.length || (!equalAverage && netWeight !== 100)) throw appError('启用维度的净计入比例必须为 100%，或全部使用 100% 等权平均')
+    const rules = prepareScoreRules(input.rules === undefined ? DEFAULT_RULES : input.rules)
+    const rounding = input.rounding ?? 'one_decimal'
+    if (!ROUNDING_MODES.includes(rounding)) throw appError('评分取整方式无效')
 
     const evaluationId = randomId('eval')
     const evaluationCode = this.uniqueEvaluationCode()
     const linkCode = this.uniqueLinkCode()
     const evaluation = {
       id:evaluationId,code:evaluationCode,linkCode,name,periodId:period.id,teamId:team.id,departmentId:team.department_id,status:'active',
-      startTime,endTime,rules,rounding:input.rounding || 'one_decimal',participantMode,participantEmployeeIds,targetType,
+      startTime,endTime,rules,rounding,scoringVersion:CURRENT_SCORING_VERSION,rulesSignature:rulesSignature(rules,rounding,CURRENT_SCORING_VERSION),ruleVersion:1,minSampleSize,publicationState:'unpublished',participantMode,participantEmployeeIds,targetType,
       targetMode:targetType === 'team' ? targetMode : employeeTargetScope === 'custom' ? 'selected' : 'all',employeeTargetScope,targetTeamId,targetDepartmentId,
       targetEmployeeIds,targetTeamIds,excludeSelf:targetType === 'employee' && input.excludeSelf !== false,createdAt,updatedAt:createdAt
     }
     const targetIds = targetType === 'team' ? targetTeamIds : targetEmployeeIds
     const participants = participantMode === 'selected' ? participantEmployeeIds.map((id) => teamEmployees.find((item) => item.id === id)).filter(Boolean) : Array.from({length:participantCount},() => null)
+    const taskCount = participants.reduce((count,participant) => count+targetIds.length-(participant && targetType === 'employee' && evaluation.excludeSelf && targetIds.includes(participant.id) ? 1 : 0),0)
+    if (taskCount > 20000) throw appError('单次活动最多创建 20,000 条评价任务，请缩小参与者或评价对象范围',413,'TASK_LIMIT_EXCEEDED')
+    const departments = new Map(this.database.prepare('SELECT id,name FROM departments').all().map((item) => [item.id,item.name]))
+    const teams = new Map(visibleTeams.map((item) => [item.id,item]))
+    evaluation.organizationSnapshot = {teamId:team.id,teamName:team.name,departmentId:team.department_id,departmentName:departments.get(team.department_id) || '',capturedAt:createdAt,source:'creation'}
+    evaluation.targetOrganizationSnapshots = targetIds.map((id) => {
+      const target = targetType === 'team' ? teams.get(id) : visibleEmployees.find((item) => item.id === id)
+      const targetTeam = targetType === 'team' ? target : teams.get(target.team_id)
+      return {targetType,targetId:id,targetName:target.name,teamId:targetTeam.id,teamName:targetTeam.name,departmentId:target.department_id,departmentName:departments.get(target.department_id) || '',capturedAt:createdAt,source:'creation'}
+    })
     for (const participant of participants) {
       if (participant && targetType === 'employee' && evaluation.excludeSelf && targetIds.every((targetId) => targetId === participant.id)) throw appError(`${participant.name}没有可评价对象，请调整评价范围或关闭“排除自评”`)
     }
@@ -204,21 +217,19 @@ export class SqliteEvaluationRepository {
     const usedFingerprints = new Set(this.database.prepare('SELECT code_fingerprint FROM verification_codes').all().map((row) => row.code_fingerprint))
     for (const participant of participants) {
       const code = this.uniqueVerifyCode(usedFingerprints)
-      const codeHash = sha256(`${evaluationId}:${code}`)
-      const fingerprint = sha256(`employee-review:verify:${code}`)
-      const evaluatorHash = sha256(`evaluator:${codeHash}`)
+      const credentials = verificationCredentials(this.storage,evaluationId,code)
+      const {codeHash,codeFingerprint:fingerprint,evaluatorHash} = credentials
       usedFingerprints.add(fingerprint)
       const verifyId = randomId('verify')
       const participantId = participant?.id || ''
       const taskTargets = targetIds.filter((targetId) => !(targetType === 'employee' && evaluation.excludeSelf && participantId && targetId === participantId))
-      const verify = {id:verifyId,evaluationCodeId:evaluationId,codeHash,codeFingerprint:fingerprint,codeMask:`****${code.slice(-2)}`,suffix:code.slice(-2),evaluatorHash,participantEmployeeId:participantId,expected:taskTargets.length,submitted:0,remaining:taskTargets.length,status:'unused',firstUsedAt:null,lastUsedAt:null,completedAt:null,createdAt}
+      const verify = {id:verifyId,evaluationCodeId:evaluationId,...credentials,codeMask:`****${code.slice(-2)}`,suffix:code.slice(-2),participantEmployeeId:participantId,expected:taskTargets.length,submitted:0,remaining:taskTargets.length,status:'unused',accessStatus:'enabled',progressStatus:'unused',sessionVersion:0,firstUsedAt:null,lastUsedAt:null,completedAt:null,createdAt}
       verifyRecords.push(verify)
       for (const targetId of taskTargets) taskRecords.push({id:randomId('task'),evaluationCodeId:evaluationId,verifyCodeId:verifyId,evaluatorHash,...(targetType === 'team' ? {targetType:'team',targetId,targetTeamId:targetId} : {targetType:'employee',targetId,targetEmployeeId:targetId}),status:'pending',submittedAt:null})
       returnedCodes.push({id:verifyId,code,employeeId:participantId,employeeName:participant?.name || ''})
     }
 
-    this.database.exec('BEGIN IMMEDIATE')
-    try {
+    transaction(this.database,() => {
       if (periodMode !== 'existing') {
         const periodOrder = Number(this.database.prepare('SELECT COALESCE(MAX(list_order) + 1, 0) AS value FROM review_periods').get().value)
         this.database.prepare('INSERT INTO review_periods (id,name,status,start_time,end_time,payload_json,list_order) VALUES (?,?,?,?,?,?,?)').run(period.id,period.name,period.status,period.startTime,period.endTime,json(period),periodOrder)
@@ -239,12 +250,8 @@ export class SqliteEvaluationRepository {
       const taskInsert = this.database.prepare('INSERT INTO evaluation_tasks (id,evaluation_id,verification_code_id,target_type,target_id,status,payload_json,list_order) VALUES (?,?,?,?,?,?,?,?)')
       taskRecords.forEach((task,index) => taskInsert.run(task.id,evaluation.id,task.verifyCodeId,task.targetType,task.targetId,task.status,json(task),taskOrderStart + index))
       this.appendAudit('evaluation.create',{evaluationId:evaluation.id,name:evaluation.name},session,createdAt)
-      this.database.prepare('UPDATE app_state SET updated_at = ? WHERE singleton = 1').run(createdAt)
-      this.database.exec('COMMIT')
-    } catch (cause) {
-      try { this.database.exec('ROLLBACK') } catch {}
-      throw cause
-    }
+      touch(this.database,createdAt)
+    })
     const row = this.database.prepare('SELECT e.id,e.code,e.link_code,e.name,e.period_id,e.department_id,e.team_id,e.status,e.start_time,e.end_time,e.payload_json,e.list_order,t.name AS team_name,d.name AS department_name,p.name AS period_name FROM evaluation_activities e JOIN teams t ON t.id=e.team_id JOIN departments d ON d.id=e.department_id LEFT JOIN review_periods p ON p.id=e.period_id WHERE e.id=?').get(evaluation.id)
     const activity = this.scoreRepository.evaluationView(row)
     return {activity:{...activity,status:this.activityStatus(activity),lifecycleStatus:activity.status},period,verifyCodes:returnedCodes,participantCount:verifyRecords.length,taskCount:taskRecords.length,targetCount:targetIds.length}
@@ -269,7 +276,7 @@ export class SqliteEvaluationRepository {
   uniqueVerifyCode(usedFingerprints) {
     for (let index = 0; index < 10000; index += 1) {
       const code = String(Math.floor(randomBytes(4).readUInt32BE(0) / 0x100000000 * 1000000)).padStart(6,'0')
-      const fingerprint = sha256(`employee-review:verify:${code}`)
+      const fingerprint = credentialDigest(this.storage,'verification-fingerprint',sha256(`employee-review:verify:${code}`))
       if (!usedFingerprints.has(fingerprint)) return code
     }
     throw appError('无法生成唯一邀请码',500,'CODE_GENERATION_FAILED')

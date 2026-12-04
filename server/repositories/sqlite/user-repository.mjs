@@ -14,6 +14,7 @@ const versionOf = (user) => Number.isSafeInteger(Number(user.authVersion)) && Nu
 export class SqliteUserRepository {
   constructor(storage) {
     if (!storage?.database) throw new Error('SqliteUserRepository requires relational storage')
+    this.storage = storage
     this.database = storage.database
   }
   rowById(id) { return this.database.prepare('SELECT * FROM users WHERE id=?').get(id) }
@@ -67,6 +68,7 @@ export class SqliteUserRepository {
     if (!actor?.userId || actor.authVersion === undefined) return
     const user = this.findUser(actor.userId)
     if (!user || user.status !== 'active' || versionOf(user) !== Number(actor.authVersion) || user.role !== actor.role) throw new AppError('账号权限已发生变化，请重新登录',401,'SESSION_EXPIRED')
+    if (actor.sessionId && !this.storage.sessionRepository?.validAdmin(actor)) throw new AppError('后台登录已失效',401,'SESSION_EXPIRED')
   }
   audit(action, detail, at) { appendAuditRecord(this.database,action,detail,currentAuditActor() || {},at); touch(this.database,at) }
 
@@ -74,7 +76,7 @@ export class SqliteUserRepository {
     const original = rowView(this.rowByUsername(normalize(username)))
     const valid = await verifyPassword(password,original?.status === 'active' ? original : null)
     if (!valid || !original) return null
-    const upgraded = original.passwordAlgorithm !== PASSWORD_ALGORITHM ? await passwordFields(password,original.mustChangePassword) : null
+    const upgraded = original.passwordAlgorithm !== PASSWORD_ALGORITHM ? await passwordFields(password,original.mustChangePassword,0) : null
     // Re-read AFTER all expensive asynchronous work, then verify credentials under the write lock.
     return transaction(this.database,() => {
       const current = this.findUser(original.id)
@@ -131,7 +133,7 @@ export class SqliteUserRepository {
   async changePassword(userId, currentPassword, newPassword) {
     const original = this.findUser(userId)
     if (!original || original.status !== 'active') throw new AppError('后台登录已失效',401,'SESSION_EXPIRED')
-    validatePassword(newPassword,8)
+    validatePassword(newPassword,12)
     if (newPassword === currentPassword) throw new AppError('新密码不能与当前密码相同')
     if (!await verifyPassword(currentPassword,original)) throw new AppError('当前密码错误',403,'CURRENT_PASSWORD_INVALID')
     const fields = await passwordFields(newPassword,false)

@@ -57,7 +57,7 @@ Whether a score dimension adds to or subtracts from the weighted total.
 _Avoid_: Calculation type, positive/negative score
 
 **Timed Invite**:
-A single-use entry link whose five-minute lifetime starts on first opening.
+A single-use entry link whose configured lifetime (five minutes by default) starts only after an explicit browser-bound claim; merely opening the page does not consume it. Claim recovery in the original tab never extends its deadline.
 _Avoid_: Temporary code, expiring activity
 
 **Timed Invite Progress**:
@@ -69,5 +69,24 @@ A read-only administrative state for an ended evaluation activity. Archiving hid
 _Avoid_: Deletion, end status
 
 **Score Trend Point**:
-The average total score for one evaluation target in one evaluation activity. Team trend points use only team-target activities and never average employee-target scores.
+A frozen published average for one evaluation target in one activity after the minimum sample threshold is met. Incompatible rule signatures must not form a continuous comparable series. Team trend points use only team-target activities and never average employee-target scores.
 _Avoid_: Team average
+
+**Scoring Version**:
+The arithmetic contract bound into an activity's rule signature. New activities use integer weighted numerators before rounding. Historical activities without an explicit version keep their original floating-point arithmetic and signature; their scores are never silently recalculated.
+
+
+**Result Publication**:
+A manually approved immutable aggregate snapshot after an activity ends or is terminated. Ordinary result APIs, dashboard averages, trends and statistical export consume only visible publications. Withdrawal hides the original snapshot; re-publication does not recalculate it.
+
+**Minimum Sample Size**:
+A fixed per-activity threshold of at least three distinct evaluation qualifications per target. Repeated named qualifications are deduplicated; anonymous qualifications cannot prove distinct natural people.
+
+**Invitation Access State**:
+Enabled, locked or disabled, independent from unused/in-progress/completed task progress. Synchronizing tasks must never unlock an invitation.
+
+**Historical Access Grant**:
+An explicit, audited read grant for one activity and account. It does not transfer activity ownership or permit task, invitation or publication management.
+
+**Business Backup / Disaster Recovery**:
+Web business backups retain current accounts on import. SQLite disaster backups restore database state and require separately preserved keys/configuration. Both restore paths revoke sessions and active timed links.

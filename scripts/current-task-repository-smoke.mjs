@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import onRequest from '../edge-functions/api/[[default]].js'
-import { SqliteScoreRepository } from '../server/repositories/sqlite/score-repository.mjs'
-import { SqliteTaskRepository } from '../server/repositories/sqlite/task-repository.mjs'
+import { createApplication } from '../server/app/create-application.mjs'
+import { handleNodeDirectRoute } from '../server/node-direct-routes.mjs'
+import { signToken, publicAuthVersion } from '../server/security/tokens.mjs'
 import { RelationalSqliteStorage } from './sqlite-storage.mjs'
 
 const dataDir = await mkdtemp(path.join(tmpdir(), 'lumirror-current-task-'))
@@ -13,17 +13,6 @@ const secret = 'current-task-test-secret'
 const now = new Date()
 const startTime = new Date(now.getTime() - 60_000).toISOString()
 const endTime = new Date(now.getTime() + 3_600_000).toISOString()
-
-function encode(value) {
-  return Buffer.from(JSON.stringify(value)).toString('base64url')
-}
-
-async function token(payload) {
-  const encoded = encode(payload)
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name:'HMAC', hash:'SHA-256' }, false, ['sign'])
-  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(encoded))
-  return `${encoded}.${Buffer.from(signature).toString('base64url')}`
-}
 
 const storage = new RelationalSqliteStorage(databaseFile)
 await storage.put('employee_review_db_v1', {
@@ -44,8 +33,13 @@ await storage.put('employee_review_db_v1', {
   scores:[],timedInvites:[],logs:[],settings:{systemName:'和光镜鉴',publicSessionMinutes:120,logRetentionDays:90}
 })
 
-const taskRepository = new SqliteTaskRepository(storage)
-const scoreRepository = new SqliteScoreRepository(storage)
+const env = createApplication(storage,{APP_ENV:'test',ADMIN_TOKEN_SECRET:`${secret}-admin`,PUBLIC_TOKEN_SECRET:`${secret}-public`,INVITATION_HASH_SECRET:`${secret}-credentials`,SESSION_COOKIE_SECURE:'false'})
+const verify = JSON.parse(storage.database.prepare("SELECT payload_json FROM verification_codes WHERE id='verify_1'").get().payload_json)
+const identity = {role:'evaluator',publicVersion:publicAuthVersion(env),evaluationCodeId:'eval_1',verifyCodeId:'verify_1',evaluatorHash:verify.evaluatorHash}
+const publicToken = signToken({...identity,...env.SESSION_REPOSITORY.issuePublic(identity,new Date(Date.now()+3600000).toISOString())},env.PUBLIC_TOKEN_SECRET,3600)
+const user = env.USER_REPOSITORY.findUser('user_admin')
+const adminToken = signToken({kind:'backend',userId:user.id,authVersion:0,...env.SESSION_REPOSITORY.issueAdmin(user,3600)},env.ADMIN_TOKEN_SECRET,3600)
+const request = (route,token) => handleNodeDirectRoute({request:new Request(`http://localhost/api${route}`,{headers:{authorization:`Bearer ${token}`}}),env,clientAddress:'127.0.0.1'})
 let snapshotRead = false
 storage.get = async () => {
   snapshotRead = true
@@ -53,13 +47,7 @@ storage.get = async () => {
 }
 
 try {
-  const response = await onRequest({
-    request:new Request('http://localhost/api/public/current-task', {
-      headers:{authorization:`Bearer ${await token({role:'evaluator',evaluationCodeId:'eval_1',verifyCodeId:'verify_1',evaluatorHash:'evaluator',exp:Math.floor(Date.now() / 1000) + 3600})}`}
-    }),
-    params:{},
-    env:{APP_ENV:'production',ADMIN_TOKEN_SECRET:secret,PUBLIC_TOKEN_SECRET:secret,EVALUATION_KV:storage,TASK_REPOSITORY:taskRepository,STORAGE_MODEL:'sqlite-relational'}
-  })
+  const response = await request('/public/current-task',publicToken)
   const payload = await response.json()
   assert.equal(response.status,200)
   assert.equal(payload.data.id,'task_1')
@@ -69,25 +57,18 @@ try {
   assert.equal(payload.data.remaining,1)
   assert.equal(snapshotRead,false)
   assert.equal(storage.snapshotReadCount,0)
-  const adminEnv = {APP_ENV:'production',ADMIN_TOKEN_SECRET:secret,PUBLIC_TOKEN_SECRET:secret,EVALUATION_KV:storage,SCORE_REPOSITORY:scoreRepository,TASK_REPOSITORY:taskRepository,STORAGE_MODEL:'sqlite-relational'}
-  const adminHeaders = {authorization:`Bearer ${await token({kind:'backend',userId:'user_admin',username:'admin',role:'admin',exp:Math.floor(Date.now() / 1000) + 3600})}`}
-  const adminResponse = await onRequest({
-    request:new Request('http://localhost/api/admin/results?evaluationCodeId=eval_1', {
-      headers:adminHeaders
-    }),
-    params:{},
-    env:adminEnv
-  })
+  const adminResponse = await request('/admin/results?evaluationCodeId=eval_1',adminToken)
   assert.equal(adminResponse.status,200)
   const adminResults = await adminResponse.json()
   assert.equal(adminResults.data.items[0].id,'emp_1')
-  assert.equal(adminResults.data.activity.rules[0].id,'ability')
-  assert.deepEqual(adminResults.data.activity.participantEmployeeIds,['emp_1'])
-  const trendOptions = await onRequest({request:new Request('http://localhost/api/admin/trends/options',{headers:adminHeaders}),params:{},env:adminEnv})
+  assert.equal(adminResults.data.rules[0].id,'ability')
+  assert.equal(adminResults.data.items[0].total,null)
+  assert.equal(adminResults.data.publicationStatus,'unpublished')
+  assert.equal(Object.hasOwn(adminResults.data.activity,'participantEmployeeIds'),false)
+  const trendOptions = await request('/admin/trends/options',adminToken)
   assert.equal(trendOptions.status,200)
-  const trends = await onRequest({request:new Request('http://localhost/api/admin/trends?targetType=employee&targetId=emp_1',{headers:adminHeaders}),params:{},env:adminEnv})
-  assert.equal(trends.status,200)
-  assert.deepEqual((await trends.json()).data.points,[])
+  assert.deepEqual((await trendOptions.json()).data.employees,[])
+  await assert.rejects(request('/admin/trends?targetType=employee&targetId=emp_1',adminToken),(error) => error.status === 404)
   assert.equal(snapshotRead,false)
   console.log('R2 SQL read smoke passed: current task, results and trends avoid whole snapshot reads')
 } finally {

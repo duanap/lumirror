@@ -1,6 +1,6 @@
 {
   "name": "lumirror",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,22 +10,30 @@
     "dev:api": "node scripts/local-api.mjs",
     "start": "node scripts/production-server.mjs",
     "test:api": "node scripts/api-smoke.mjs",
-    "test:server": "node --import ./scripts/test-cookie-jar.mjs scripts/server-smoke.mjs",
+    "test:server": "node scripts/server-smoke.mjs",
     "test:optimization": "node --test scripts/tests/optimization-core.test.mjs",
     "test:deployment": "node scripts/deployment-contract.mjs",
-    "test:golden": "node --import ./scripts/test-cookie-jar.mjs scripts/r2-golden.mjs",
+    "test:golden": "node scripts/r2-golden.mjs",
     "test:r2:current-task": "node scripts/current-task-repository-smoke.mjs",
-    "test:r2:concurrency": "node --import ./scripts/test-cookie-jar.mjs scripts/r2-concurrency.mjs",
-    "test:r2:http-concurrency": "node --import ./scripts/test-cookie-jar.mjs scripts/r2-concurrency.mjs",
+    "test:r2:concurrency": "node scripts/r2-concurrency.mjs",
+    "test:r2:http-concurrency": "node scripts/r2-concurrency.mjs",
     "test:r2:repository-concurrency": "node scripts/r2-repository-concurrency.mjs",
     "test:r2:queue-removal": "node scripts/r2-queue-removal-contract.mjs",
     "test:r2:domain-closeout": "node --test scripts/tests/domain-closeout-async.test.mjs && node scripts/r2-participant-invite-contract.mjs",
     "check:snapshot-usage": "node scripts/snapshot-usage-gate.mjs",
     "repro:concurrency": "node scripts/concurrency-repro.mjs",
     "check:functions": "node --check \"edge-functions/api/[[default]].js\"",
-    "docs:dev": "npx --yes @docmd/core@0.9.4 dev",
-    "docs:build": "npx --yes @docmd/core@0.9.4 build",
-    "docs:validate": "npx --yes @docmd/core@0.9.4 validate"
+    "docs:dev": "docmd dev",
+    "docs:build": "docmd build",
+    "docs:validate": "docmd validate",
+    "test:hardening": "node --test scripts/tests/security-hardening.test.mjs scripts/tests/http-security-hardening.test.mjs scripts/tests/data-hardening.test.mjs scripts/tests/privacy-backup.test.mjs scripts/tests/maintenance-scheduler.test.mjs scripts/tests/sqlite-concurrency.test.mjs scripts/tests/release-security.test.mjs scripts/tests/release-scoring.test.mjs scripts/tests/release-data.test.mjs",
+    "test:performance": "node scripts/release-performance.mjs",
+    "test:recovery": "node scripts/release-data-drill.mjs",
+    "test:e2e": "playwright test",
+    "db:backup": "node scripts/database-maintenance.mjs backup",
+    "db:migrate": "node scripts/database-maintenance.mjs migrate",
+    "db:verify": "node scripts/database-maintenance.mjs verify",
+    "db:restore": "node scripts/database-maintenance.mjs restore"
   },
   "dependencies": {
     "@lucide/vue": "^1.48.0",
@@ -34,9 +42,15 @@
     "vue-router": "^4.6.3"
   },
   "devDependencies": {
+    "@docmd/core": "0.9.4",
+    "@playwright/test": "1.65.2",
     "@vitejs/plugin-vue": "^6.0.1",
     "typescript": "^5.9.3",
     "vite": "^7.1.10",
     "vue-tsc": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=22.16.0",
+    "npm": ">=10"
   }
 }

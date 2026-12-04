@@ -16,6 +16,10 @@ const forbidden = /(password|authorization|cookie|session|token|evaluator|scorev
 function assertSafe(value,path = '') {
   if (!value || typeof value !== 'object') return
   for (const [key,item] of Object.entries(value)) {
+    if (key === 'removedSessions') {
+      assert.ok(Number.isInteger(item) && item >= 0,'maintenance may log only the non-negative count of deleted sessions')
+      continue
+    }
     assert.equal(forbidden.test(key.replace(/[_-]/g,'')),false,`forbidden audit field: ${path}${key}`)
     assertSafe(item,`${path}${key}.`)
   }
@@ -23,6 +27,7 @@ function assertSafe(value,path = '') {
 
 test('async authentication keeps historical PBKDF2 compatibility and audit boundaries',async () => {
   const storage = new RelationalSqliteStorage(':memory:')
+  storage.credentialSecret = 'synthetic-domain-closeout-credential-key-32bytes'
   try {
     await bootstrapDatabase(storage,{INITIAL_ADMIN_PASSWORD:'closeout-initial-password',BOOTSTRAP_DEMO_DATA:'true'})
     const database = storage.database

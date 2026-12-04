@@ -5,6 +5,11 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { CopyDocument, Download, Plus, Delete } from '../../components/icons'
 import AdminPage from '../../components/AdminPage.vue'
 import ColumnSettings from '../../components/ColumnSettings.vue'
+import TablePagination from '../../components/TablePagination.vue'
+import OneTimeLinkDialog from '../../components/OneTimeLinkDialog.vue'
+import HistoricalAccessDialog from '../../components/HistoricalAccessDialog.vue'
+import { getStoredUser } from '../../lib/auth'
+import { useServerPagination } from '../../lib/pagination'
 import { api, unwrap } from '../../lib/api'
 import { runBatchAction } from '../../lib/batch'
 import { useColumnSettings } from '../../lib/columns'
@@ -21,7 +26,13 @@ const step = ref(0)
 const creating = ref(false)
 const result = ref<any>(null)
 const selectedRows = ref<any[]>([])
-const activeTab = ref<'all'|'active'|'ended'|'archived'>('all')
+const activeTab = ref<'all'|'active'|'ended'|'terminated'|'archived'>('all')
+const oneTimeLink = ref('')
+const historyActivity = ref<{id:string;name:string} | null>(null)
+const isAdmin = computed(() => getStoredUser()?.role === 'admin')
+const pagination = useServerPagination()
+const { page, pageSize, total } = pagination
+const activityCounts = ref<Record<string,number>>({all:0,active:0,ended:0,terminated:0,archived:0})
 const targetFilters = reactive({departmentId:'',teamId:'',q:''})
 function defaultNewPeriodRange() {
   const now = new Date()
@@ -34,7 +45,7 @@ const form = reactive<any>({
   name:'',teamId:'',participantMode:'selected',participantEmployeeIds:[],participantCount:5,
   targetType:'employee',employeeTargetScope:'team',targetTeamId:'',targetDepartmentId:'',targetMode:'all',targetEmployeeIds:[],targetTeamIds:[],excludeSelf:true,periodId:'',periodName:'',
   periodMode:'new',
-  startTime:initialRange.startTime,endTime:initialRange.endTime,rounding:'one_decimal'
+  startTime:initialRange.startTime,endTime:initialRange.endTime,rounding:'one_decimal',minSampleSize:3
 })
 
 const selectedTeam = computed(() => teams.value.find((x) => x.id === form.teamId))
@@ -61,15 +72,6 @@ const targetCount = computed(() => {
   return employeeTargetIds.value.length
 })
 const selectedCount = computed(() => selectedRows.value.length)
-const activityCounts = computed(() => ({
-  all:rows.value.filter((row) => row.status !== 'archived').length,
-  active:rows.value.filter((row) => row.status === 'active').length,
-  ended:rows.value.filter((row) => row.status === 'ended').length,
-  archived:rows.value.filter((row) => row.status === 'archived').length
-}))
-const filteredRows = computed(() => activeTab.value === 'all'
-  ? rows.value.filter((row) => row.status !== 'archived')
-  : rows.value.filter((row) => row.status === activeTab.value))
 const selectedPeriod = computed(() => periods.value.find((period) => period.id === form.periodId))
 const periodLabel = computed(() => form.periodMode === 'existing' ? selectedPeriod.value?.name || '未选择' : form.periodName || `${form.name || '新评价活动'}周期`)
 const activityColumns = [
@@ -94,9 +96,12 @@ const estimatedTaskCount = computed(() => {
 
 async function load() {
   try {
-    const [activityRes,optionRes] = await Promise.all([api.get('/admin/evaluation-codes'),api.get('/admin/evaluation-options')])
+    const [activityRes,optionRes] = await Promise.all([api.get(`/admin/evaluation-codes?${pagination.query({status:activeTab.value})}`),api.get('/admin/evaluation-options')])
     const activityData = unwrap<any>(activityRes)
     rows.value = activityData.items
+    pagination.accept(activityData)
+    if (activityData.counts) activityCounts.value = {active:0,ended:0,terminated:0,archived:0,...activityData.counts,all:Number(activityData.counts.all ?? Object.values(activityData.counts).reduce((sum:number,value) => sum+Number(value),0))}
+    selectedRows.value = []
     canWrite.value = Boolean(activityData.canWrite)
     const options = unwrap<any>(optionRes)
     teams.value = options.teams
@@ -118,7 +123,7 @@ function openCreate() {
     targetType:'employee',employeeTargetScope:'team',targetTeamId:firstTeam,targetDepartmentId:firstDepartment,
     targetMode:'all',targetEmployeeIds:[],targetTeamIds:[],excludeSelf:true,periodId:'',periodName:'',
     periodMode:'new',
-    startTime:range.startTime,endTime:range.endTime,rounding:'one_decimal'
+    startTime:range.startTime,endTime:range.endTime,rounding:'one_decimal',minSampleSize:3
   })
   Object.assign(targetFilters,{departmentId:'',teamId:'',q:''})
   result.value = null
@@ -145,6 +150,8 @@ function next() {
   if (!form.startTime || !form.endTime || new Date(form.startTime) >= new Date(form.endTime)) return ElMessage.warning('请设置正确的开始和结束时间')
   if (form.periodMode === 'existing' && selectedPeriod.value && (new Date(form.startTime) < new Date(selectedPeriod.value.startTime) || new Date(form.endTime) > new Date(selectedPeriod.value.endTime))) return ElMessage.warning('评价活动时间必须处于所选周期时间范围内')
   if (estimatedTaskCount.value <= 0) return ElMessage.warning('当前设置不会生成任何评价任务，请调整参与成员或评价对象')
+  if (estimatedTaskCount.value > 20000) return ElMessage.warning('本次任务超过 20,000 条，请缩小参与或评价对象范围')
+  if (!Number.isInteger(form.minSampleSize) || form.minSampleSize < 3 || form.minSampleSize > 100) return ElMessage.warning('最小样本量应为 3–100 的整数')
   step.value = 1
 }
 async function createFlow() {
@@ -224,14 +231,14 @@ async function batchStatus(status:string) {
 async function createTimedLink(row:any) {
   try {
     const data = unwrap<any>(await api.post('/admin/timed-invites/generate',{evaluationCodeId:row.id}))
-    await copy(timedLink(data.linkCode),'时效链接')
+    oneTimeLink.value = timedLink(data.linkCode)
     await load()
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : '生成失败') }
 }
 
 async function remove(row:any) {
   try {
-    await ElMessageBox.confirm(`确认删除评价活动“${row.name}”？将同步删除相关待评价任务、邀请码、时效链接和评分数据。`,'删除评价活动',{type:'warning',confirmButtonText:'确认删除'})
+    await ElMessageBox.confirm(`确认删除评价活动“${row.name}”？只会删除没有评分的活动及其未提交任务和邀请；已产生评分的活动无法删除。`,'删除评价活动',{type:'warning',confirmButtonText:'确认删除'})
     await api.delete(`/admin/evaluation-codes/${row.id}`)
     ElMessage.success('评价活动已删除')
     await load()
@@ -242,16 +249,36 @@ async function remove(row:any) {
 async function batchRemove() {
   if (!selectedRows.value.length) return
   try {
-    await ElMessageBox.confirm(`确认删除选中的 ${selectedRows.value.length} 个评价活动？将同步删除相关待评价任务、邀请码、时效链接和评分数据。`,'批量删除评价活动',{type:'warning',confirmButtonText:'确认删除'})
+    await ElMessageBox.confirm(`确认删除选中的 ${selectedRows.value.length} 个评价活动？只会删除没有评分的活动及其未提交任务和邀请；已产生评分的活动无法删除。`,'批量删除评价活动',{type:'warning',confirmButtonText:'确认删除'})
     await runBatchAction('evaluation-codes','delete',selectedRows.value,'已批量删除',(row) => row.name)
     await load()
   } catch (error:any) {
     if (error !== 'cancel' && error !== 'close') ElMessage.error(error instanceof Error ? error.message : '批量删除失败')
   }
 }
+function canManageActivity(row:any) {
+  if (typeof row.canManage === 'boolean') return row.canManage
+  const user = getStoredUser()
+  return user?.role === 'admin' || user?.role === 'team_leader' && user.teamId === row.teamId
+}
+function canViewProgress(row:any) {
+  const user = getStoredUser()
+  return canManageActivity(row) || user?.role === 'leader' && user.departmentId === row.departmentId
+}
 function manageVerify(row:any) { router.push(`/admin/verify-codes?evaluationCodeId=${encodeURIComponent(row.id)}`) }
 function manageTasks(row:any) { router.push(`/admin/tasks?evaluationCodeId=${encodeURIComponent(row.id)}`) }
-function statusText(status:string) { return ({active:'进行中',upcoming:'未开始',ended:'已结束',disabled:'已停用',archived:'已归档'} as any)[status] || status }
+function manageResults(row:any) { router.push(`/admin/results?evaluationCodeId=${encodeURIComponent(row.id)}`) }
+async function terminateActivity(row:any) {
+  try {
+    const { value:reason } = await ElMessageBox.prompt('终止后不再接受评分，保留所有已提交记录，活动无法重新开启。请输入终止原因（5–500 字）。','终止评价活动',{type:'warning',inputValidator:(value:string) => Boolean(value && value.trim().length>=5 && value.trim().length<=500) || '请输入 5–500 字的原因',confirmButtonText:'确认终止'})
+    await api.post(`/admin/evaluation-codes/${row.id}/terminate`,{reason})
+    ElMessage.success('评价活动已终止')
+    await load()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error instanceof Error ? error.message : '终止失败')
+  }
+}
+function statusText(status:string) { return ({active:'进行中',upcoming:'未开始',ended:'已结束',disabled:'已停用',archived:'已归档',terminated:'已终止'} as any)[status] || status }
 function statusType(status:string) { return status==='active'?'success':status==='upcoming'?'warning':status==='ended'?'info':'danger' }
 function applyExistingPeriod() {
   if (form.periodMode !== 'existing' || !selectedPeriod.value) return
@@ -268,6 +295,7 @@ function disabledActivityDate(date:Date) {
   const end = new Date(selectedPeriod.value.endTime); end.setHours(23,59,59,999)
   return time < start.getTime() || time > end.getTime()
 }
+watch(activeTab,() => { pagination.reset(); void load() })
 watch(() => form.teamId,resetParticipants)
 watch(() => form.targetType,() => {
   form.targetEmployeeIds = []
@@ -295,8 +323,8 @@ onMounted(load)
 <template>
   <AdminPage title="评价活动" description="按流程一次完成活动、邀请链接、邀请码和评价任务创建；参与人数与团队成员总数相互独立">
     <template #actions><el-button v-if="canWrite" type="primary" :icon="Plus" @click="openCreate">创建评价活动</el-button></template>
-    <el-alert class="flow-tip" type="success" :closable="false" show-icon title="推荐按成员名单生成：每位成员自动绑定唯一 6 位数字邀请码；也可生成一次性时效链接，打开后 5 分钟内有效。"/>
-    <el-tabs v-model="activeTab" class="activity-tabs"><el-tab-pane :label="`全部 (${activityCounts.all})`" name="all"/><el-tab-pane :label="`进行中 (${activityCounts.active})`" name="active"/><el-tab-pane :label="`已结束 (${activityCounts.ended})`" name="ended"/><el-tab-pane :label="`已归档 (${activityCounts.archived})`" name="archived"/></el-tabs>
+    <el-alert class="flow-tip" type="success" :closable="false" show-icon title="推荐按成员名单生成：每位成员自动绑定唯一 6 位数字邀请码；也可生成一次性时效链接，评价人确认领取后开始倒计时。"/>
+    <el-tabs v-model="activeTab" class="activity-tabs"><el-tab-pane :label="`全部 (${activityCounts.all})`" name="all"/><el-tab-pane :label="`进行中 (${activityCounts.active})`" name="active"/><el-tab-pane :label="`已结束 (${activityCounts.ended})`" name="ended"/><el-tab-pane :label="`已终止 (${activityCounts.terminated||0})`" name="terminated"/><el-tab-pane :label="`已归档 (${activityCounts.archived})`" name="archived"/></el-tabs>
     <div class="toolbar field-toolbar"><ColumnSettings v-model="visibleColumns" :options="selectableColumns" @reset="columns.reset"/></div>
     <div v-if="canWrite && selectedCount" class="batch-bar panel">
       <span>已选择 <b>{{ selectedCount }}</b> 项</span>
@@ -305,8 +333,8 @@ onMounted(load)
       <el-button size="small" type="danger" @click="batchRemove">批量删除</el-button>
     </div>
     <div class="panel table-wrap">
-      <el-table :data="filteredRows" row-key="id" @selection-change="onSelectionChange">
-        <el-table-column type="selection" width="46" :selectable="(row:any)=>row.status!=='archived'"/>
+      <el-table :data="rows" row-key="id" @selection-change="onSelectionChange">
+        <el-table-column type="selection" width="46" :selectable="(row:any)=>canManageActivity(row)&&row.status!=='archived'&&!row.publishedAt"/>
         <el-table-column prop="name" label="评价活动" min-width="210"/>
         <el-table-column v-if="columns.visible('link')" label="邀请链接" min-width="220"><template #default="{row}"><span class="link-text">{{ inviteLink(row.linkCode) }}</span></template></el-table-column>
         <el-table-column v-if="columns.visible('period')" prop="periodName" label="评价周期" min-width="150"/>
@@ -316,9 +344,26 @@ onMounted(load)
         <el-table-column v-if="columns.visible('tasks')" prop="taskCount" label="任务总数" width="95"/>
         <el-table-column v-if="columns.visible('completion')" label="完成率" width="145"><template #default="{row}"><el-progress :percentage="row.completionRate" :stroke-width="8"/></template></el-table-column>
         <el-table-column v-if="columns.visible('status')" label="状态" width="95"><template #default="{row}"><el-tag :type="statusType(row.status)">{{statusText(row.status)}}</el-tag></template></el-table-column>
-        <el-table-column label="操作" width="390" fixed="right"><template #default="{row}"><el-button link type="primary" @click="manageVerify(row)">邀请码</el-button><el-button link type="primary" @click="manageTasks(row)">任务</el-button><el-button link type="primary" @click="copy(inviteLink(row.linkCode),'邀请链接')">复制链接</el-button><el-button v-if="canWrite&&row.status==='active'" link type="primary" @click="createTimedLink(row)">时效链接</el-button><el-button v-if="canWrite&&['active','upcoming','disabled'].includes(row.status)" link type="warning" @click="toggleStatus(row)">{{row.lifecycleStatus==='disabled'?'启用':'停用'}}</el-button><el-button v-if="canWrite&&row.status==='ended'" link type="warning" @click="archiveActivity(row)">归档</el-button><el-button v-if="canWrite&&row.status==='archived'" link type="success" @click="unarchiveActivity(row)">恢复归档</el-button><el-button v-if="canWrite&&row.status!=='archived'" link type="danger" :icon="Delete" @click="remove(row)">删除</el-button></template></el-table-column>
+        <el-table-column label="结果状态" width="110"><template #default="{row}"><el-tag :type="row.publicationStatus==='published'?'success':'info'">{{row.publicationStatus==='published'?'已发布':row.publicationStatus==='withdrawn'?'已撤回':'未发布'}}</el-tag></template></el-table-column>
+        <el-table-column label="操作" width="490" fixed="right"><template #default="{row}">
+          <el-button v-if="canViewProgress(row)" link type="primary" @click="manageVerify(row)">邀请码</el-button>
+          <el-button v-if="canViewProgress(row)" link type="primary" @click="manageTasks(row)">任务</el-button>
+          <el-button link type="primary" @click="manageResults(row)">结果</el-button>
+          <el-button v-if="isAdmin" link type="primary" @click="historyActivity={id:row.id,name:row.name}">历史授权</el-button>
+          <el-button v-if="canViewProgress(row)&&['active','upcoming'].includes(row.status)" link type="primary" @click="copy(inviteLink(row.linkCode),'邀请链接')">复制链接</el-button>
+          <el-button v-if="canManageActivity(row)&&row.status==='active'" link type="primary" @click="createTimedLink(row)">时效链接</el-button>
+          <el-button v-if="canManageActivity(row)&&!row.publishedAt&&['active','upcoming','disabled'].includes(row.status)" link type="warning" @click="toggleStatus(row)">{{row.lifecycleStatus==='disabled'?'启用':'停用'}}</el-button>
+          <el-button v-if="canManageActivity(row)&&!row.publishedAt&&['active','upcoming','disabled'].includes(row.status)" link type="danger" @click="terminateActivity(row)">终止</el-button>
+          <el-button v-if="canManageActivity(row)&&['ended','terminated'].includes(row.status)" link type="warning" @click="archiveActivity(row)">归档</el-button>
+          <el-button v-if="canManageActivity(row)&&row.status==='archived'&&!row.publishedAt&&!row.terminatedAt" link type="success" @click="unarchiveActivity(row)">恢复归档</el-button>
+          <el-button v-if="canManageActivity(row)&&row.status!=='archived'" link type="danger" :icon="Delete" :disabled="row.canDelete===false||row.scoreCount>0" @click="remove(row)">删除</el-button>
+        </template></el-table-column>
       </el-table>
     </div>
+
+    <TablePagination v-model:page="page" v-model:page-size="pageSize" :total="total" @change="load"/>
+    <OneTimeLinkDialog v-model="oneTimeLink"/>
+    <HistoricalAccessDialog :activity="historyActivity" @close="historyActivity=null"/>
 
     <el-dialog v-model="dialog" title="创建评价活动" width="min(880px,96vw)" top="2vh" style="max-height:96vh;overflow:auto" :close-on-click-modal="false">
       <el-steps :active="step" finish-status="success" align-center class="steps"><el-step title="活动与人员"/><el-step title="确认生成"/><el-step title="分发邀请码"/></el-steps>
@@ -335,6 +380,7 @@ onMounted(load)
             </el-form-item>
             <el-form-item v-else label="邀请码数量"><el-input-number v-model="form.participantCount" :min="1" :max="200"/><small>不与团队成员总数绑定，可自由设置</small></el-form-item>
 
+            <el-form-item label="最小发布样本量" class="full"><el-input-number v-model="form.minSampleSize" :min="3" :max="100"/><small>活动创建后固定。每个对象达到此数量的独立评价资格后才发布分数；匿名邀请码不等同于不同自然人。</small></el-form-item>
             <el-form-item label="评价对象类型" class="full"><el-radio-group v-model="form.targetType"><el-radio-button value="employee">给成员评分</el-radio-button><el-radio-button value="team">给团队评分</el-radio-button></el-radio-group><small>{{form.targetType==='team'?'每条评分直接计入所选团队，不会按团队成员分数换算':'每条评分计入一名具体成员'}}</small></el-form-item>
             <el-form-item v-if="form.targetType==='team'" label="评价对象范围" class="full"><el-radio-group v-model="form.targetMode"><el-radio-button value="all">全部可管理团队</el-radio-button><el-radio-button value="selected">指定团队</el-radio-button></el-radio-group></el-form-item>
             <el-form-item v-else label="成员评价对象范围" class="full"><el-radio-group v-model="form.employeeTargetScope"><el-radio-button value="team">指定团队成员</el-radio-button><el-radio-button value="department">整个部门成员</el-radio-button><el-radio-button value="custom">自定义成员</el-radio-button></el-radio-group><small>参与评价的人与被评价对象分别设置，可以跨团队选择有权限访问的成员。</small></el-form-item>

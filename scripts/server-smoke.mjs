@@ -1,3 +1,6 @@
+import { randomBytes } from 'node:crypto'
+import { bootstrapDatabase } from '../server/app/bootstrap.mjs'
+import { decryptBackup } from '../server/storage/backup.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,6 +14,8 @@ const projectRoot = path.resolve(import.meta.dirname, '..')
 const dataDir = await mkdtemp(path.join(tmpdir(), 'lumirror-server-'))
 const initialPassword = 'server-initial-password'
 const changedPassword = 'server-changed-password'
+const secretConfig={ADMIN_TOKEN_SECRET:randomBytes(32).toString('hex'),PUBLIC_TOKEN_SECRET:randomBytes(32).toString('hex'),INVITATION_HASH_SECRET:randomBytes(32).toString('hex')}
+const backupDir=`${dataDir}-backups`
 
 async function availablePort() {
   return await new Promise((resolve, reject) => {
@@ -31,8 +36,8 @@ async function startServer({ includeBootstrapPassword }) {
     HOST: '127.0.0.1',
     PORT: String(port),
     DATA_DIR: dataDir,
-    ADMIN_TOKEN_SECRET: 'server-test-admin-secret',
-    PUBLIC_TOKEN_SECRET: 'server-test-public-secret',
+    ...secretConfig,
+    BACKUP_DIR:backupDir,BACKUP_PASSPHRASE:'Server-recovery-passphrase-2026',MAINTENANCE_ENABLED:'false',
     ALLOWED_ORIGINS: 'https://lumirror.duanap.cn',
     SESSION_COOKIE_SECURE: 'true'
   }
@@ -108,7 +113,7 @@ try {
   schemaOne.close()
   const migratedStorage = new RelationalSqliteStorage(schemaOneFile)
   assert.ok(migratedStorage.database.prepare('PRAGMA table_info(evaluation_rules)').all().some((column) => column.name === 'operation'))
-  assert.equal(migratedStorage.database.prepare('SELECT schema_version FROM app_state WHERE singleton = 1').get().schema_version, 4)
+  assert.equal(migratedStorage.database.prepare('SELECT schema_version FROM app_state WHERE singleton = 1').get().schema_version, 5)
   assert.ok(migratedStorage.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='member_tags'").get())
   assert.ok(migratedStorage.database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='employee_tags'").get())
   for (const table of ['evaluation_targets','evaluation_tasks','scores']) {
@@ -131,11 +136,14 @@ try {
   const migratedTagStorage = new RelationalSqliteStorage(tagSchemaThreeFile)
   const migratedTagData = await migratedTagStorage.get('employee_review_db_v1',{type:'json'})
   assert.deepEqual(migratedTagData.employees[0].tagIds,[])
-  assert.equal(migratedTagStorage.database.prepare('SELECT schema_version FROM app_state WHERE singleton = 1').get().schema_version,4)
+  assert.equal(migratedTagStorage.database.prepare('SELECT schema_version FROM app_state WHERE singleton = 1').get().schema_version,5)
   assert.equal(migratedTagStorage.database.prepare('PRAGMA foreign_key_check').all().length,0)
   migratedTagStorage.close()
 
   await writeFile(path.join(dataDir, 'employee-review-db.json'), '{"legacy":true}', { mode: 0o600 })
+  const seeded=new RelationalSqliteStorage(path.join(dataDir,'lumirror.sqlite'))
+  await bootstrapDatabase(seeded,{INITIAL_ADMIN_PASSWORD:initialPassword,BOOTSTRAP_DEMO_DATA:'true'})
+  seeded.close()
   running = await startServer({ includeBootstrapPassword: true })
   const health = await call(running.baseUrl, '/health')
   assert.equal(health.status, 200)
@@ -146,7 +154,7 @@ try {
   assert.match(health.requestId,/^[0-9a-f-]{36}$/)
   assert.equal(health.payload.data.storageReady,true)
   assert.equal(health.payload.data.storageType,'sqlite-relational')
-  assert.equal(health.payload.data.schemaVersion,4)
+  assert.equal(health.payload.data.schemaVersion,5)
   assert.equal(health.payload.data.kvBound, true)
   assert.equal(health.payload.data.environment.storageModel, 'sqlite-relational')
 
@@ -155,7 +163,7 @@ try {
     body: { username: 'admin', password: initialPassword }
   })
   assert.equal(login.status, 200)
-  const adminCookie = login.cookie
+  let adminCookie = login.cookie
 
   const sqliteHeader = await readFile(path.join(dataDir, 'lumirror.sqlite'))
   assert.equal(sqliteHeader.subarray(0, 16).toString('utf8'), 'SQLite format 3\u0000')
@@ -166,6 +174,8 @@ try {
     body: { currentPassword: initialPassword, newPassword: changedPassword, confirmPassword: changedPassword }
   })
   assert.equal(passwordChange.status, 200)
+  assert.equal((await call(running.baseUrl,'/admin/me',{cookie:adminCookie})).status,401)
+  adminCookie=passwordChange.cookie
 
   const directPeriod = await call(running.baseUrl, '/admin/periods', {
     method:'POST', cookie:adminCookie,
@@ -256,28 +266,27 @@ try {
   const tasks = await call(running.baseUrl, `/admin/tasks?evaluationCodeId=${activity.id}`, { cookie: adminCookie })
   assert.equal(tasks.status, 200)
   const taskIds = tasks.payload.data.items
-    .filter((item) => item.verifyCodeId === verify.id)
     .map((item) => item.id)
   assert.equal(taskIds.length, 2)
 
   const submissions = await Promise.all(taskIds.map((taskId) => call(running.baseUrl, '/public/submit-score', {
     method: 'POST',
     token: entry.payload.token,
-    body: { taskId, scores: { ability: 90, attitude: 90, collaboration: 90 } }
+    body: { taskId, ruleSignature:currentTask.payload.data.ruleSignature,scores: { ability: 90, attitude: 90, collaboration: 90 } }
   })))
   assert.ok(submissions.every((submission) => submission.status === 200))
   const duplicateSubmission = await call(running.baseUrl, '/public/submit-score', {
     method: 'POST', token: entry.payload.token,
-    body: { taskId: taskIds[0], scores: { ability: 90, attitude: 90, collaboration: 90 } }
+    body: { taskId: taskIds[0],ruleSignature:currentTask.payload.data.ruleSignature,scores: { ability: 90, attitude: 90, collaboration: 90 } }
   })
   assert.equal(duplicateSubmission.status, 409)
   assert.equal(duplicateSubmission.payload.code, 'TASK_ALREADY_SUBMITTED')
 
   const results = await call(running.baseUrl, `/admin/results?evaluationCodeId=${activity.id}`, { cookie: adminCookie })
   assert.equal(results.status, 200)
-  assert.equal(results.payload.data.activity.rules.length, 3)
-  assert.deepEqual(results.payload.data.activity.participantEmployeeIds, ['emp_001'])
-  assert.equal(results.payload.data.items.reduce((total, item) => total + Number(item.reviewCount || 0), 0), 2)
+  assert.equal(results.payload.data.rules.length, 3)
+  assert.equal(results.payload.data.activity.participantEmployeeIds,undefined)
+  assert.ok(results.payload.data.items.every((item)=>item.total===null && item.values===null && item.suppressed))
   const endedActivity = await call(running.baseUrl, `/admin/evaluation-codes/${activity.id}`, {
     method:'PUT',cookie:adminCookie,body:{endTime:new Date(Date.now()-1_000).toISOString()}
   })
@@ -289,9 +298,7 @@ try {
   const archivedResults = await call(running.baseUrl, `/admin/results?evaluationCodeId=${activity.id}`, { cookie: adminCookie })
   assert.deepEqual(archivedResults.payload.data.items,results.payload.data.items)
   const archivedTrend = await call(running.baseUrl, '/admin/trends?targetType=employee&targetId=emp_002', { cookie:adminCookie })
-  assert.equal(archivedTrend.status,200)
-  assert.equal(archivedTrend.payload.data.points.length,1)
-  assert.equal(archivedTrend.payload.data.points[0].archived,true)
+  assert.equal(archivedTrend.status,404,'unpublished activity must not create trend points')
 
   const teamCreated = await call(running.baseUrl, '/admin/evaluation-activities/create-flow', {
     method: 'POST',
@@ -313,17 +320,18 @@ try {
   assert.equal(teamCreated.payload.data.taskCount, 2)
 
   const employeesBeforeFailedWrite = await call(running.baseUrl, '/admin/employees', { cookie: adminCookie })
+  assert.equal((await call(running.baseUrl,'/admin/reauth',{method:'POST',cookie:adminCookie,body:{password:changedPassword}})).status,200)
   const backup = await call(running.baseUrl, '/admin/export/full-json', {
-    method: 'POST', cookie: adminCookie, body: { confirm: 'EXPORT_FULL_BACKUP' }
+    method: 'POST', cookie: adminCookie, body: { confirm: 'EXPORT_FULL_BACKUP',backupPassword:'Web-backup-passphrase-2026' }
   })
   assert.equal(backup.status, 200)
-  const invalidSnapshot = structuredClone(backup.payload.data)
+  const invalidSnapshot = JSON.parse((await decryptBackup(backup.payload.data,'Web-backup-passphrase-2026')).toString('utf8'))
   invalidSnapshot.employees.push({ ...invalidSnapshot.employees[0] })
-  const failedWrite = await call(running.baseUrl, '/admin/import/json', {
+  const failedWrite = await call(running.baseUrl, '/admin/import/preflight', {
     method: 'POST', cookie: adminCookie, body: { data:invalidSnapshot }
   })
-  assert.equal(failedWrite.status, 503)
-  assert.equal(failedWrite.payload.code, 'KV_WRITE_FAILED')
+  assert.equal(failedWrite.status,400)
+  assert.equal(failedWrite.payload.code,'IMPORT_INVALID')
   const employeesAfterFailedWrite = await call(running.baseUrl, '/admin/employees', { cookie: adminCookie })
   assert.equal(employeesAfterFailedWrite.payload.data.items.length, employeesBeforeFailedWrite.payload.data.items.length)
 
@@ -333,7 +341,7 @@ try {
     assert.ok(tables.includes(table), `missing relational business table: ${table}`)
   }
   assert.ok(database.prepare('PRAGMA table_info(evaluation_rules)').all().some((column) => column.name === 'operation'), 'evaluation_rules.operation must be queryable')
-  assert.equal(database.prepare('SELECT schema_version FROM app_state WHERE singleton = 1').get().schema_version, 4)
+  assert.equal(database.prepare('SELECT schema_version FROM app_state WHERE singleton = 1').get().schema_version, 5)
   assert.ok(!tables.includes('kv_store'), 'business data must not be stored as one KV JSON document')
   assert.equal(database.prepare('SELECT COUNT(*) AS count FROM scores').get().count, 2)
   assert.equal(database.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'score.submit'").get().count, 2)
@@ -358,7 +366,7 @@ try {
   const persistedArchivedResults = await call(running.baseUrl, `/admin/results?evaluationCodeId=${activity.id}`, { cookie:persistedLogin.cookie })
   assert.deepEqual(persistedArchivedResults.payload.data.items,results.payload.data.items)
   const persistedArchivedTrend = await call(running.baseUrl, '/admin/trends?targetType=employee&targetId=emp_002', { cookie:persistedLogin.cookie })
-  assert.deepEqual(persistedArchivedTrend.payload.data.points,archivedTrend.payload.data.points)
+  assert.equal(persistedArchivedTrend.status,404)
   const unarchivedActivity = await call(running.baseUrl, `/admin/evaluation-codes/${activity.id}`, {
     method:'PUT',cookie:persistedLogin.cookie,body:{status:'active'}
   })
@@ -371,4 +379,5 @@ try {
 } finally {
   if (running?.child) await stopServer(running.child)
   await rm(dataDir, { recursive: true, force: true })
+  await rm(backupDir,{recursive:true,force:true})
 }
