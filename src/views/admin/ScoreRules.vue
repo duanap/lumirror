@@ -3,11 +3,14 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { View, CircleCheckFilled, WarningFilled, Plus, Delete } from '../../components/icons'
 import AdminPage from '../../components/AdminPage.vue'
+import LoadError from '../../components/LoadError.vue'
 import { api, unwrap } from '../../lib/api'
 import { ruleFormula } from '../../lib/score'
 import type { ScoreRule } from '../../types'
 
 const loading = ref(false)
+const saving = ref(false)
+const loadError = ref('')
 const rules = ref<ScoreRule[]>([])
 const rounding = ref('one_decimal')
 const evaluation = ref<any>({})
@@ -25,6 +28,7 @@ const periodName = computed(() => periods.value.find((x) => x.id === evaluation.
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     const query = selected.value ? `?evaluationCodeId=${encodeURIComponent(selected.value)}` : ''
     const data = unwrap<any>(await api.get(`/admin/settings/score-rules${query}`))
@@ -36,6 +40,11 @@ async function load() {
     selected.value = data.evaluation.id
     locked.value = Boolean(data.locked)
     lockedReason.value = String(data.lockedReason || '')
+  } catch (error) {
+    locked.value = true
+    rules.value = []
+    evaluation.value = {}
+    loadError.value = error instanceof Error ? error.message : '评分规则加载失败'
   } finally { loading.value = false }
 }
 function reset() {
@@ -58,48 +67,55 @@ function removeRule(index:number) {
   rules.value.splice(index,1)
 }
 async function save() {
+  if (saving.value) return
   if (locked.value) return ElMessage.warning(lockedReason.value || '当前活动规则已锁定')
   if (!valid.value) return ElMessage.error('请检查名称、分值范围和计入比例；普通加权的净计入比例必须为 100%')
-  await api.put('/admin/settings/score-rules', { evaluationCodeId:evaluation.value.id, rules:rules.value, rounding:rounding.value })
-  ElMessage.success('评分规则已保存并应用')
-  await load()
+  saving.value = true
+  try {
+    await api.put('/admin/settings/score-rules', { evaluationCodeId:evaluation.value.id, rules:rules.value, rounding:rounding.value })
+    ElMessage.success('评分规则已保存并应用')
+    await load()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '评分规则保存失败')
+  } finally { saving.value = false }
 }
 onMounted(load)
 </script>
 
 <template>
   <AdminPage title="综合评分计算规则" description="每个评价活动独立保存规则；首份评分提交后自动冻结计算口径">
+    <LoadError :message="loadError" :loading="loading" @retry="load"/>
     <div v-loading="loading">
       <section class="panel scope">
         <h3>规则适用范围</h3>
         <el-alert v-if="locked" :title="lockedReason || '当前活动规则已锁定'" type="warning" :closable="false" show-icon class="locked-alert"/>
         <div class="scope-grid">
           <label><span>评价周期</span><el-input :model-value="periodName" disabled/></label>
-          <label><span>评价活动</span><el-select v-model="selected" style="width:100%" @change="load"><el-option v-for="item in activities" :key="item.id" :label="`${item.name}${item.teamName ? ` · ${item.teamName}` : ''}`" :value="item.id"/></el-select></label>
+          <label><span>评价活动</span><el-select v-model="selected" :disabled="saving" style="width:100%" @change="load"><el-option v-for="item in activities" :key="item.id" :label="`${item.name}${item.teamName ? ` · ${item.teamName}` : ''}`" :value="item.id"/></el-select></label>
           <label><span>状态</span><el-tag :type="evaluation.status==='active'?'success':'info'" size="large">{{ evaluation.status==='active'?'进行中':evaluation.status==='upcoming'?'未开始':'非进行中' }}</el-tag></label>
         </div>
       </section>
 
       <section class="panel rules">
-        <div class="rules-head"><div><h3>评分维度与计入方式</h3><small>加分比例之和减去减分比例之和，应等于 100%</small></div><el-button type="primary" plain :icon="Plus" :disabled="locked" @click="addRule">新增维度</el-button></div>
+        <div class="rules-head"><div><h3>评分维度与计入方式</h3><small>加分比例之和减去减分比例之和，应等于 100%</small></div><el-button type="primary" plain :icon="Plus" :disabled="locked||saving" @click="addRule">新增维度</el-button></div>
         <el-table :data="rules">
-          <el-table-column prop="name" label="评分维度" min-width="160"><template #default="{ row }"><el-input v-model="row.name" :disabled="locked"/></template></el-table-column>
-          <el-table-column label="最低分" min-width="140"><template #default="{ row }"><el-input-number v-model="row.min" :min="0" :max="98" :disabled="locked"/></template></el-table-column>
-          <el-table-column label="最高分" min-width="140"><template #default="{ row }"><el-input-number v-model="row.max" :min="row.min+1" :max="99" :disabled="locked"/></template></el-table-column>
-          <el-table-column label="计入方向" min-width="140"><template #default="{ row }"><el-select v-model="row.operation" :disabled="locked"><el-option label="增加" value="add"/><el-option label="减少" value="subtract"/></el-select></template></el-table-column>
-          <el-table-column label="计入比例" min-width="150"><template #default="{ row }"><el-input-number v-model="row.weight" :min="0" :max="100" :disabled="locked"/><span class="percent">%</span></template></el-table-column>
-          <el-table-column label="状态" width="100"><template #default="{ row }"><el-switch v-model="row.enabled" :disabled="locked"/></template></el-table-column>
-          <el-table-column label="操作" width="80" fixed="right"><template #default="{ $index }"><el-button link type="danger" :icon="Delete" :disabled="locked" aria-label="删除评分维度" @click="removeRule($index)"/></template></el-table-column>
+          <el-table-column prop="name" label="评分维度" min-width="160"><template #default="{ row }"><el-input v-model="row.name" :disabled="locked||saving"/></template></el-table-column>
+          <el-table-column label="最低分" min-width="140"><template #default="{ row }"><el-input-number v-model="row.min" :min="0" :max="98" :disabled="locked||saving"/></template></el-table-column>
+          <el-table-column label="最高分" min-width="140"><template #default="{ row }"><el-input-number v-model="row.max" :min="row.min+1" :max="99" :disabled="locked||saving"/></template></el-table-column>
+          <el-table-column label="计入方向" min-width="140"><template #default="{ row }"><el-select v-model="row.operation" :disabled="locked||saving"><el-option label="增加" value="add"/><el-option label="减少" value="subtract"/></el-select></template></el-table-column>
+          <el-table-column label="计入比例" min-width="150"><template #default="{ row }"><el-input-number v-model="row.weight" :min="0" :max="100" :disabled="locked||saving"/><span class="percent">%</span></template></el-table-column>
+          <el-table-column label="状态" width="100"><template #default="{ row }"><el-switch v-model="row.enabled" :disabled="locked||saving"/></template></el-table-column>
+          <el-table-column label="操作" width="80" fixed="right"><template #default="{ $index }"><el-button link type="danger" :icon="Delete" :disabled="locked||saving" aria-label="删除评分维度" @click="removeRule($index)"/></template></el-table-column>
         </el-table>
         <div class="validation" :class="{invalid:!valid}"><component :is="valid?CircleCheckFilled:WarningFilled"/><span>{{ equalAverage ? '默认不折算：启用维度等权平均' : `净计入比例 ${netWeight}%` }}，{{ valid?'配置有效':'请调整配置' }}</span></div>
       </section>
 
       <section class="panel preview-settings">
-        <div class="preview"><h3>员工端展示预览</h3><div class="preview-box"><div class="preview-title"><View/>综合评分计算规则</div><strong>{{ formula }}</strong><small>计算结果{{rounding==='round'?'四舍五入取整':rounding==='one_decimal'?'保留1位小数':'直接取整'}}；各项仅可填写 {{Math.min(...rules.map(x=>x.min))}}–{{Math.max(...rules.map(x=>x.max))}} 分</small></div></div>
-        <div class="rounding"><h3>结果取整方式</h3><el-radio-group v-model="rounding" :disabled="locked"><el-radio value="round">四舍五入为整数</el-radio><el-radio value="one_decimal">保留1位小数</el-radio><el-radio value="floor">直接取整</el-radio></el-radio-group></div>
+        <div class="preview"><h3>员工端展示预览</h3><div class="preview-box"><div class="preview-title"><View/>综合评分计算规则</div><strong>{{ formula }}</strong><small>计算结果{{rounding==='round'?'四舍五入取整':rounding==='one_decimal'?'保留1位小数':'直接取整'}}<template v-if="rules.length">；各项仅可填写 {{Math.min(...rules.map(x=>x.min))}}–{{Math.max(...rules.map(x=>x.max))}} 分</template></small></div></div>
+        <div class="rounding"><h3>结果取整方式</h3><el-radio-group v-model="rounding" :disabled="locked||saving"><el-radio value="round">四舍五入为整数</el-radio><el-radio value="one_decimal">保留1位小数</el-radio><el-radio value="floor">直接取整</el-radio></el-radio-group></div>
       </section>
 
-      <div class="savebar"><div class="warning"><WarningFilled/>{{ locked ? '为保证历史评分口径一致，本活动不能再修改规则' : '首份评分提交后，本活动规则将自动冻结' }}</div><el-button :disabled="locked" @click="reset">恢复默认规则</el-button><el-button type="primary" :disabled="locked||!valid" @click="save">保存并应用</el-button></div>
+      <div class="savebar"><div class="warning"><WarningFilled/>{{ locked ? '为保证历史评分口径一致，本活动不能再修改规则' : '首份评分提交后，本活动规则将自动冻结' }}</div><el-button :disabled="locked||saving" @click="reset">恢复默认规则</el-button><el-button type="primary" :loading="saving" :disabled="locked||!valid||saving" @click="save">保存并应用</el-button></div>
     </div>
   </AdminPage>
 </template>

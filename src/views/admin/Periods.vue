@@ -2,20 +2,31 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AdminPage from '../../components/AdminPage.vue'
+import LoadError from '../../components/LoadError.vue'
 import { api, unwrap } from '../../lib/api'
 import { runBatchAction } from '../../lib/batch'
 
 const rows = ref<any[]>([])
 const dialog = ref(false)
 const canWrite = ref(false)
+const loading = ref(false)
+const loadError = ref('')
 const selectedRows = ref<any[]>([])
 const form = reactive<any>({ id:'',name:'',startTime:new Date(),endTime:new Date(Date.now()+90*24*60*60*1000),status:'active' })
 const selectedCount = computed(() => selectedRows.value.length)
 
 async function load() {
-  const data = unwrap<any>(await api.get('/admin/periods'))
-  rows.value = data.items
-  canWrite.value = Boolean(data.canWrite)
+  loading.value = true
+  loadError.value = ''
+  try {
+    const data = unwrap<any>(await api.get('/admin/periods'))
+    rows.value = data.items
+    canWrite.value = Boolean(data.canWrite)
+  } catch (error) {
+    rows.value = []
+    canWrite.value = false
+    loadError.value = error instanceof Error ? error.message : '评价周期加载失败'
+  } finally { loading.value = false }
 }
 function add() { Object.assign(form,{id:'',name:'',startTime:new Date(),endTime:new Date(Date.now()+90*24*60*60*1000),status:'active'});dialog.value=true }
 function edit(row:any) { Object.assign(form,{...row,startTime:new Date(row.startTime),endTime:new Date(row.endTime)});dialog.value=true }
@@ -67,6 +78,7 @@ onMounted(load)
 <template>
   <AdminPage title="评价周期" description="周期可被多个评价活动复用；创建活动时也可以自动建立新周期">
     <template #actions><el-button v-if="canWrite" type="primary" @click="add">新增评价周期</el-button></template>
+    <LoadError :message="loadError" :loading="loading" @retry="load"/>
     <div v-if="canWrite && selectedCount" class="batch-bar panel">
       <span>已选择 <b>{{ selectedCount }}</b> 项</span>
       <el-button size="small" @click="batchStatus('active')">批量启用</el-button>
@@ -74,7 +86,7 @@ onMounted(load)
       <el-button size="small" type="danger" @click="batchRemove">批量删除</el-button>
     </div>
     <div class="panel table-wrap">
-      <el-table :data="rows" row-key="id" @selection-change="onSelectionChange">
+      <el-table v-loading="loading" :data="rows" row-key="id" @selection-change="onSelectionChange">
         <el-table-column type="selection" width="46"/>
         <el-table-column prop="name" label="周期名称" min-width="220"/>
         <el-table-column prop="startTime" label="开始时间" min-width="180"/>

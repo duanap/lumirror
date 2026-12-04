@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AdminPage from '../../components/AdminPage.vue'
 import SessionSettings from '../../components/SessionSettings.vue'
+import LoadError from '../../components/LoadError.vue'
 import { api, unwrap } from '../../lib/api'
 import { storeUser } from '../../lib/auth'
 import type { BackendUser } from '../../types'
@@ -11,14 +12,23 @@ import type { BackendUser } from '../../types'
 const router = useRouter()
 const form = reactive({ systemName:'和光镜鉴', publicSessionMinutes:120, logRetentionDays:90 })
 const canEdit = ref(false)
+const loading = ref(false)
+const loadError = ref('')
 const password = reactive({ currentPassword:'',newPassword:'',confirmPassword:'' })
 const deployment = ref<any>(null)
 
 async function load() {
-  const data = unwrap<any>(await api.get('/admin/settings'))
-  Object.assign(form,data)
-  canEdit.value = Boolean(data.canEdit)
-  if (canEdit.value) await loadDeploymentCheck()
+  loading.value = true
+  loadError.value = ''
+  try {
+    const data = unwrap<any>(await api.get('/admin/settings'))
+    Object.assign(form,data)
+    canEdit.value = Boolean(data.canEdit)
+    if (canEdit.value) await loadDeploymentCheck()
+  } catch (error) {
+    canEdit.value = false
+    loadError.value = error instanceof Error ? error.message : '基础设置加载失败'
+  } finally { loading.value = false }
 }
 async function loadDeploymentCheck() {
   try { deployment.value = unwrap<any>(await api.get('/admin/deployment-check')) }
@@ -47,6 +57,7 @@ onMounted(load)
 
 <template>
   <AdminPage title="基础与安全设置" description="管理员维护系统参数；所有后台账号都可以修改自己的登录密码。">
+    <LoadError :message="loadError" :loading="loading" @retry="load"/>
     <div class="setting-grid">
       <section class="panel settings">
         <h3>基础设置</h3>

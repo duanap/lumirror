@@ -38,7 +38,7 @@ export class SqliteQueryRepository {
       group.completionRate = group.participants ? Math.round(group.completed/group.participants*100) : 0
     }
     return {
-      ...(selected ? {id:selected.id,name:selected.name,publicationStatus:selected.publicationStatus,minSampleSize:selected.minSampleSize} : {}),participants:selected?.participantCount || 0,completed:selected?.completedParticipants || 0,pending:selected?.pendingParticipants || 0,
+      ...(selected ? {id:selected.id,name:selected.name,periodName:selected.periodName,teamName:selected.teamName,targetCount:selected.targetCount,publicationStatus:selected.publicationStatus,minSampleSize:selected.minSampleSize} : {}),participants:selected?.participantCount || 0,completed:selected?.completedParticipants || 0,pending:selected?.pendingParticipants || 0,
       completionRate:selected?.completionRate || 0,employeeCount,averageScore:averages.get(selected?.id) ?? '--',persistentKV:true,role:session.role,canSeeScores:can(session,'results:view') && selected?.publicationStatus === 'published',
       activities:activities.map((item) => ({id:item.id,name:item.name,status:item.status,teamId:item.teamId,teamName:item.teamName})),teamGroups:[...groups.values()]
     }
